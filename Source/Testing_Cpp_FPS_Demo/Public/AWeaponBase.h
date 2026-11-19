@@ -89,4 +89,8 @@ public:
 	//生成Nigara特效
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
 	void PlayMuzzleFlash();
+
+	//生成弹壳
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
+	void SpawnCasing();
 };
