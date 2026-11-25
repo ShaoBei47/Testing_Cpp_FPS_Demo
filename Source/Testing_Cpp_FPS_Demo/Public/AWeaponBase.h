@@ -10,6 +10,15 @@
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
+//武器状态枚举
+UENUM(BlueprintType)
+enum class EWeaponState : uint8
+{
+	Idle  UMETA(DisplayName = "idle"),
+	Fire  UMETA (DisplayName = "fire"),
+	Reload  UMETA(DisplayName = "reload")
+};
+
 UCLASS()
 class TESTING_CPP_FPS_DEMO_API AWeaponBase : public AActor, public IFireInterface
 {
@@ -23,6 +32,13 @@ protected:
 
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	FVector GetAimSocketLocation(AActor* WeaponActor);
+
+	//播放武蒙太奇动画
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
+	void PlayFireMontage();
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Reload")
+	void PlayReloadMontage();
 
 	//枪
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly,Category = "Gun")
@@ -72,6 +88,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Recoil")
 	float YawRecoilRight = 0.5f;
 
+	//武器状态
+	UPROPERTY(BlueprintReadWrite, VisibleAnywhere, Category = "WeaponState")
+	EWeaponState CurrentState = EWeaponState::Idle;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Hit")
 	FHitResult HitResult;
 
@@ -84,6 +104,9 @@ public:
 	//开火
 	virtual void StartWeaponFire() override;
 	virtual void StopWeaponFire() override;
+
+	//换弹
+	void WeaponReload();
 
 	//一次开火
 	void FireOneShot();
@@ -100,10 +123,6 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
 	void PlayImpactEffects(const FHitResult& Hit);
 
-	//播放武蒙太奇动画
-	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
-	void PlayFireMontage();
-
 	//播放音效
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
 	void PlayFireSound();
@@ -119,4 +138,8 @@ public:
 	//进行射线检测
 	UFUNCTION(Category = "Weapon|Tracing")
 	void FireTracing();
+
+	//是否能够开火的判断，角色尝试开火时访问
+	UFUNCTION(Category = "Weapon|Firing")
+	bool CanFire();
 };

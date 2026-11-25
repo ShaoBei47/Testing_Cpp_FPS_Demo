@@ -41,8 +41,11 @@ public:
 	//武器射击时获取射击方向的接口
 	void GetShotView(FVector& OutLocation, FVector& OutDirection);
 
+	//播放换弹动画
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Reload")
+	void PlayReloadMontage();
+
 protected:
-	// 进入游戏时注册输入映射、生成初始武器并设置默认视场角。
 	virtual void BeginPlay() override;
 
 	// 绑定移动、视角、瞄准、奔跑和开火输入。
@@ -76,6 +79,9 @@ protected:
 	//奔跑回调
 	// 切换角色的奔跑开关。
 	void ToggleRun(const FInputActionValue& Value);
+
+	//换弹回调
+	void Reload();
 
 	// 在默认和瞄准视场角之间平滑过渡。
 	void UpdateCameraFOV(float DeltaTime);
@@ -122,6 +128,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> ReloadAction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Input|Look")
 	float MouseSensitivity = 1.0f;

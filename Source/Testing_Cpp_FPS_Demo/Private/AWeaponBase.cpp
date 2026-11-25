@@ -54,13 +54,25 @@ void AWeaponBase::AddRecoil()
     }
 }
 
+bool AWeaponBase::CanFire()
+{
+    return CurrentState == EWeaponState::Idle && TotalAmmo > 0 && CurrentAmmo < MagSize;
+}
+
 void AWeaponBase::FireOneShot()
 {
+    if (CurrentAmmo <= 0)
+    {
+        GetWorldTimerManager().ClearTimer(FireTimerHandle);
+        return;
+    }
+
     PlayFireEffects();
     SpawnCasing();
     AddRecoil();
     FireTracing();
     PlayImpactEffects(HitResult);
+    CurrentAmmo--;
 }
 
 void AWeaponBase::FireTracing()
@@ -109,10 +121,21 @@ void AWeaponBase::PlayFireEffects()
     PlayMuzzleFlash();
 }
 
+void AWeaponBase::WeaponReload()
+{
+    if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
+    {
+        CurrentState = EWeaponState::Reload;
+        OwnerChar->PlayReloadMontage();
+        PlayReloadMontage();
+    }
+}
+
 void AWeaponBase::StartWeaponFire()
 {
     if (CurrentAmmo > 0 && !GetWorldTimerManager().IsTimerActive(FireTimerHandle))
     {
+
         FireOneShot();
 
         GetWorldTimerManager().SetTimer(

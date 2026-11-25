@@ -90,6 +90,7 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     EIC->BindAction(FireAction, ETriggerEvent::Started, this, &AMyCharacter::StartFire);
     EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AMyCharacter::StopFire);
     EIC->BindAction(FireAction, ETriggerEvent::Canceled, this, &AMyCharacter::StopFire);
+    EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AMyCharacter::Reload);
 }
 
 //应用后坐力
@@ -167,6 +168,12 @@ void AMyCharacter::MoveCompleted(const FInputActionValue& Value)
     bIsRunning = false;
 }
 
+//换弹
+void AMyCharacter::Reload()
+{
+    CurrentWeapon->WeaponReload();
+}
+
 // 按停火时的可见角度算出可回正的俯仰量，并把水平偏移并入控制器。
 void AMyCharacter::SettleRecoilRecovery()
 {
@@ -229,7 +236,7 @@ void AMyCharacter::StartFire(const FInputActionValue& Value)
         if (CurrentState != ECharacterState::Run)
         {
             if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentFireTarget.Get()))
-            {
+            {  
                 bIsFiring = true;
                 FireInterface->StartWeaponFire();
             }
