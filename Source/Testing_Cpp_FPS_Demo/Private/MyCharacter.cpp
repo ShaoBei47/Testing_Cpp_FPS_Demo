@@ -8,8 +8,10 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 
+// 创建手臂和相机，并设置角色的基础移动参数。
 AMyCharacter::AMyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -20,7 +22,8 @@ AMyCharacter::AMyCharacter()
 
     Camera = CreateDefaultSubobject<UCameraComponent>("Camera");
     Camera->SetupAttachment(ArmMesh, FName("Head"));
-    Camera->bUsePawnControlRotation = true;
+    Camera->SetUsingAbsoluteRotation(true);
+    Camera->bUsePawnControlRotation = false;
 
 
 
@@ -34,6 +37,7 @@ AMyCharacter::AMyCharacter()
 
 }
 
+// 注册玩家输入映射，生成初始武器并设置默认视场角。
 void AMyCharacter::BeginPlay()
 {
 	Super::BeginPlay();
@@ -51,16 +55,18 @@ void AMyCharacter::BeginPlay()
     if (Camera)  Camera->SetFieldOfView(DefaultFOV);
 }
 
+// 每帧更新后坐力、相机与手臂的朝向，以及角色移动状态。
 void AMyCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+    UpdateRecoilRecovery(DeltaTime);
+
     if (Controller)
     {
-        const FRotator Ctl = Controller->GetControlRotation();
-
-        Camera->SetWorldRotation(FRotator(Ctl.Pitch, Ctl.Yaw, 0.f));
-        ArmMesh->SetWorldRotation(FRotator(Ctl.Pitch, Ctl.Yaw, 0.f));
+        const FRotator ViewRotation = GetRecoilViewRotation(Controller->GetControlRotation());
+        ArmMesh->SetWorldRotation(ViewRotation);
+        Camera->SetWorldRotation(ViewRotation);
     }
 
     UpdatePlayerState();
@@ -68,6 +74,7 @@ void AMyCharacter::Tick(float DeltaTime)
     UpdateCameraFOV(DeltaTime);
 }
 
+// 把增强输入动作绑定到角色的回调。
 void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -85,6 +92,57 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     EIC->BindAction(FireAction, ETriggerEvent::Canceled, this, &AMyCharacter::StopFire);
 }
 
+//应用后坐力
+// 第一发记录或降低开火基准，之后每发只累加偏移。
+void AMyCharacter::ApplyRecoil(float PitchRecoil, float YawRecoil)
+{
+    if (const APlayerController* PlayerController = Cast<APlayerController>(Controller);
+        PlayerController && PlayerController->IsLocalPlayerController() && !PlayerController->IsLookInputIgnored())
+    {
+        if (RecoilState != ERecoilState::Accumulating)
+        {
+            const double ShotStartPitch = GetRecoilViewRotation(PlayerController->GetControlRotation()).Pitch;
+            RecoilStartPitch = RecoilStartPitch.IsSet() ? FMath::Min(RecoilStartPitch.GetValue(), ShotStartPitch) : ShotStartPitch;
+        }
+
+        RecoilOffset += FVector2D(PitchRecoil, YawRecoil);
+        RecoilState = ERecoilState::Accumulating;
+    }
+}
+
+void AMyCharacter::GetShotView(FVector& OutLocation, FVector& OutDirection)
+{
+    OutLocation = Camera->GetComponentLocation();
+    OutDirection = Controller
+        ? GetRecoilViewRotation(Controller->GetControlRotation()).Vector()
+        : Camera->GetForwardVector();
+}
+
+// 将控制器朝向与后坐力偏移合成，并应用相机的俯仰限制。
+FRotator AMyCharacter::GetRecoilViewRotation(const FRotator& ControlRotation) const
+{
+    FRotator ViewRotation(FRotator::NormalizeAxis(ControlRotation.Pitch) + RecoilOffset.X,
+        FRotator::ClampAxis(ControlRotation.Yaw + RecoilOffset.Y), 0.0);
+    if (const APlayerController* PlayerController = Cast<APlayerController>(Controller))
+    {
+        if (const APlayerCameraManager* CameraManager = PlayerController->PlayerCameraManager)
+        {
+            ViewRotation.Pitch = FMath::Clamp<double>(ViewRotation.Pitch, CameraManager->ViewPitchMin, CameraManager->ViewPitchMax);
+        }
+    }
+    return ViewRotation;
+}
+
+// 将按当前状态缩放后的鼠标输入交给控制器。
+void AMyCharacter::Look(const FInputActionValue& Value) {
+    const FVector2D LookAxis = Value.Get<FVector2D>();
+    MouseSensitivity = UpdateMouseSensitivity(CurrentState);
+    if (!Controller) return;
+    AddControllerYawInput(LookAxis.X * MouseSensitivity);
+    AddControllerPitchInput(LookAxis.Y * MouseSensitivity);
+}
+
+// 按控制器的水平朝向，将输入轴换算成前后和左右移动。
 void AMyCharacter::Move(const FInputActionValue& Value)
 {
     const FVector2D Input = Value.Get<FVector2D>();
@@ -101,6 +159,7 @@ void AMyCharacter::Move(const FInputActionValue& Value)
     AddMovementInput(RightDir, Input.X);
 }
 
+// 松开移动输入时清掉移动轴值并结束奔跑。
 void AMyCharacter::MoveCompleted(const FInputActionValue& Value)
 {
     MoveX = 0.f;
@@ -108,54 +167,152 @@ void AMyCharacter::MoveCompleted(const FInputActionValue& Value)
     bIsRunning = false;
 }
 
-void AMyCharacter::Look(const FInputActionValue& Value) {
-    const FVector2D LookAxis = Value.Get<FVector2D>();
-    MouseSensitivity = UpdateMouseSensitivity(CurrentState);
-    if (!Controller) return;
-    AddControllerYawInput(LookAxis.X * MouseSensitivity);
-    AddControllerPitchInput(LookAxis.Y * MouseSensitivity);
-}
-
-//瞄准
-void AMyCharacter::ToggleAim(const FInputActionValue& Value) {
-    bIsAiming = !bIsAiming;
-}
-
-//奔跑
-void AMyCharacter::ToggleRun(const FInputActionValue& Value) 
+// 按停火时的可见角度算出可回正的俯仰量，并把水平偏移并入控制器。
+void AMyCharacter::SettleRecoilRecovery()
 {
-    bIsRunning = !bIsRunning;
+    RecoilState = ERecoilState::Idle;
+
+    if (Controller && RecoilStartPitch.IsSet())
+    {
+        FRotator ControlRotation = Controller->GetControlRotation();
+        const FRotator StopViewRotation = GetRecoilViewRotation(ControlRotation);
+        const double VisibleKick = FMath::Max(0.0, StopViewRotation.Pitch - FRotator::NormalizeAxis(ControlRotation.Pitch));
+        const double DistanceToStart = FMath::Max(0.0, StopViewRotation.Pitch - RecoilStartPitch.GetValue());
+        const double RecoverPitch = FMath::Min(VisibleKick, DistanceToStart);
+
+        const bool bShouldRecover = RecoverPitch > RecoilRecoveryTolerance;
+        RecoilState = bShouldRecover ? ERecoilState::Recovering : ERecoilState::Idle;
+        RecoilOffset = FVector2D(bShouldRecover ? RecoverPitch : 0.0, 0.0);
+        ControlRotation.Pitch = FRotator::ClampAxis(StopViewRotation.Pitch - RecoilOffset.X);
+        ControlRotation.Yaw = StopViewRotation.Yaw;
+        Controller->SetControlRotation(ControlRotation);
+    }
+    else
+    {
+        RecoilOffset = FVector2D::ZeroVector;
+    }
+
+    if (RecoilState == ERecoilState::Idle)
+    {
+        RecoilStartPitch.Reset();
+    }
+}
+
+//初始化武器
+// 生成并挂载初始武器，同时把它设为当前开火目标。
+void AMyCharacter::SpawnWeapon()
+{
+    if (!StartingWeaponClass || !ArmMesh) return;
+
+    FActorSpawnParameters Params;
+    Params.Owner = this;
+    Params.Instigator = this;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    CurrentWeapon = GetWorld()->SpawnActor<AWeaponBase>(
+        StartingWeaponClass, GetActorTransform(), Params);
+
+    CurrentFireTarget = CurrentWeapon.Get();
+
+    if (CurrentWeapon)
+    {
+        CurrentWeapon->AttachToComponent(ArmMesh, FAttachmentTransformRules::SnapToTargetIncludingScale);
+    }
 }
 
 //开火
+// 检查角色能否开火，再通过接口启动当前目标。
 void AMyCharacter::StartFire(const FInputActionValue& Value)
 {
-    if (!bIsFiring && !bIsDead) 
+    if (!bIsFiring && !bIsDead)
     {
         if (CurrentState != ECharacterState::Run)
         {
-            if (IFireInterface* FireInterface =
-                Cast<IFireInterface>(CurrentFireTarget.Get()))
+            if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentFireTarget.Get()))
             {
-                FireInterface->StartWeaponFire();
                 bIsFiring = true;
+                FireInterface->StartWeaponFire();
             }
         }
     }
 }
 
+// 立即停掉连发；本轮打过才安排结算，等本帧鼠标输入生效。
 void AMyCharacter::StopFire(const FInputActionValue& Value)
 {
-    if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentWeapon.Get()))
+    if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentFireTarget.Get()))
     {
         FireInterface->StopWeaponFire();
     }
 
     bIsFiring = false;
     bPendingFire = false;
+    if (RecoilState == ERecoilState::Accumulating)
+    {
+        RecoilState = ERecoilState::PendingSettlement;
+    }
+}
+
+//瞄准
+// 切换瞄准开关，由每帧更新应用瞄准状态和视场角。
+void AMyCharacter::ToggleAim(const FInputActionValue& Value)
+{
+    bIsAiming = !bIsAiming;
+}
+
+//奔跑
+// 切换奔跑开关，由每帧更新判断当前能否进入奔跑。
+void AMyCharacter::ToggleRun(const FInputActionValue& Value)
+{
+    bIsRunning = !bIsRunning;
+}
+
+//更新FOV
+// 在默认视场角和瞄准视场角之间平滑过渡。
+void AMyCharacter::UpdateCameraFOV(float DeltaTime)
+{
+    if (!Camera) return;
+
+    const float TargetFOV = bIsAiming ? AimFOV : DefaultFOV;
+    Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, TargetFOV, DeltaTime, AimInterpSpeed));
+}
+
+//更新灵敏度
+// 为当前角色状态返回鼠标灵敏度，瞄准时使用较低的值。
+float AMyCharacter::UpdateMouseSensitivity(ECharacterState State)
+{
+    float MS = 0.7f;
+
+    switch (State)
+    {
+    case ECharacterState::Aim: MS = 0.4f; break;
+    default: MS = 0.7f; break;
+    }
+
+    return MS;
+}
+
+//更新速度
+// 根据角色状态设置移动组件的最大速度。
+void AMyCharacter::UpdateMoveSpeed()
+{
+    float Speed = 1.f;
+    switch (CurrentState)
+    {
+    case ECharacterState::Walk: Speed = 400.f; break;
+    case ECharacterState::Run:  Speed = 600.f; break;
+    case ECharacterState::Aim:  Speed = 250.f; break;
+    default:                    Speed = 1.f;   break;
+    }
+
+    if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+    {
+        MoveComp->MaxWalkSpeed = Speed;
+    }
 }
 
 //更新玩家状态
+// 根据瞄准、奔跑和移动情况决定本帧的角色状态。
 void AMyCharacter::UpdatePlayerState()
 {
     if (bIsAiming)
@@ -177,64 +334,22 @@ void AMyCharacter::UpdatePlayerState()
     }
 }
 
-//更新速度
-void AMyCharacter::UpdateMoveSpeed()
+// 在本帧鼠标生效后结算；之后每帧只减少垂直偏移，回完清掉基准。
+void AMyCharacter::UpdateRecoilRecovery(float DeltaTime)
 {
-    float Speed = 1.f;
-    switch (CurrentState)
+    if (RecoilState == ERecoilState::PendingSettlement)
     {
-    case ECharacterState::Walk: Speed = 400.f; break;
-    case ECharacterState::Run:  Speed = 600.f; break;
-    case ECharacterState::Aim:  Speed = 250.f; break;
-    default:                    Speed = 1.f;   break;
+        SettleRecoilRecovery();
+        return;
     }
 
-    if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+    if (RecoilState != ERecoilState::Recovering) return;
+
+    RecoilOffset.X *= FMath::Exp(-RecoilRecoverySpeed * DeltaTime);
+    if (RecoilOffset.X <= RecoilRecoveryTolerance)
     {
-        MoveComp->MaxWalkSpeed = Speed;
-    }
-}
-
-//更新FOV
-void AMyCharacter::UpdateCameraFOV(float DeltaTime)
-{
-    if (!Camera) return;
-
-    const float TargetFOV = bIsAiming ? AimFOV : DefaultFOV;
-    Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, TargetFOV, DeltaTime, AimInterpSpeed));
-}
-
-//更新灵敏度
-float AMyCharacter::UpdateMouseSensitivity(ECharacterState State)
-{
-    float MS = 0.7f;
-
-    switch (State) 
-    {
-    case ECharacterState::Aim: MS = 0.4f; break;
-    default: MS = 0.7f; break;
-    }
-
-    return MS;
-}
-
-//初始化武器
-void AMyCharacter::SpawnWeapon()
-{
-    if (!StartingWeaponClass || !ArmMesh) return;
-
-    FActorSpawnParameters Params;
-    Params.Owner = this;
-    Params.Instigator = this;
-    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-    CurrentWeapon = GetWorld()->SpawnActor<AWeaponBase>(
-        StartingWeaponClass, GetActorTransform(), Params);
-
-    CurrentFireTarget = CurrentWeapon.Get();
-
-    if (CurrentWeapon)
-    {
-        CurrentWeapon->AttachToComponent(ArmMesh, FAttachmentTransformRules::SnapToTargetIncludingScale);
+        RecoilOffset.X = 0.0;
+        RecoilState = ERecoilState::Idle;
+        RecoilStartPitch.Reset();
     }
 }

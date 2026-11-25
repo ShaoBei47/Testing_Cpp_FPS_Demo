@@ -1,4 +1,5 @@
 #include "AWeaponBase.h"
+#include "MyCharacter.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -43,9 +44,49 @@ void AWeaponBase::Tick(float DeltaTime)
 
 }
 
+void AWeaponBase::AddRecoil()
+{
+    if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
+    {
+        float YawRecoil = FMath::RandRange(YawRecoilLeft, YawRecoilRight);
+
+        OwnerChar->ApplyRecoil(PitchRecoil, YawRecoil);
+    }
+}
+
 void AWeaponBase::FireOneShot()
 {
     PlayFireEffects();
+    SpawnCasing();
+    AddRecoil();
+    FireTracing();
+    PlayImpactEffects(HitResult);
+}
+
+void AWeaponBase::FireTracing()
+{
+    if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
+    {
+        FVector Start;
+        FVector Direction;
+        OwnerChar->GetShotView(Start, Direction);
+
+        //此处10000为测试用的硬编码，后续应更改为变量
+        const FVector End = Start + Direction * 10000;
+
+        //重要，如果不设置返回物理材质，命中没设置材质的物体时，不会返回材质的默认值而是返回空值，会导致函数PlayImpactEffects报错
+        FCollisionQueryParams QueryParams;
+        QueryParams.bReturnPhysicalMaterial = true;
+
+        bool bHit = GetWorld()->LineTraceSingleByChannel(
+            HitResult,
+            Start,
+            End,
+            ECC_Visibility,
+            QueryParams
+        );
+    }
+    
 }
 
 FVector AWeaponBase::GetAimSocketLocation(AActor* WeaponActor)
@@ -65,6 +106,7 @@ void AWeaponBase::PlayFireEffects()
 {
     PlayFireMontage();
     PlayFireSound();
+    PlayMuzzleFlash();
 }
 
 void AWeaponBase::StartWeaponFire()

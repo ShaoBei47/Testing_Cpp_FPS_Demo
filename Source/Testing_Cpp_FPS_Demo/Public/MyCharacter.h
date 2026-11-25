@@ -28,15 +28,67 @@ class TESTING_CPP_FPS_DEMO_API AMyCharacter : public ACharacter
 	GENERATED_BODY()
 
 public:
+	// 创建角色的手臂、相机，并初始化移动组件。
 	AMyCharacter();
 
+	// 每帧处理回正，更新视角、角色状态、速度和视场角。
+	virtual void Tick(float DeltaTime) override;
+
+	//后坐力应用
+	// 第一发更新开火基准，每发都会累加俯仰和水平偏移。
+	void ApplyRecoil(float PitchRecoil, float YawRecoil);
+
+	//武器射击时获取射击方向的接口
+	void GetShotView(FVector& OutLocation, FVector& OutDirection);
+
 protected:
+	// 进入游戏时注册输入映射、生成初始武器并设置默认视场角。
 	virtual void BeginPlay() override;
+
+	// 绑定移动、视角、瞄准、奔跑和开火输入。
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
-	void UpdatePlayerState();
-	void UpdateMoveSpeed();
-	void UpdateCameraFOV(float DeltaTime);
+
+	// 视角回调
+	// 将鼠标输入按当前灵敏度交给控制器。
+	void Look(const FInputActionValue& Value);
+
+	// 移动回调
+	// 按控制器的水平朝向换算移动方向。
+	void Move(const FInputActionValue& Value);
+
+	// 松开移动输入时清掉移动轴值并退出奔跑。
+	void MoveCompleted(const FInputActionValue& Value);
+
+	// 生成并挂载初始武器，同时设置当前开火目标。
 	void SpawnWeapon();
+
+	//开火回调
+	// 检查角色状态，再让当前目标开始开火。
+	void StartFire(const FInputActionValue& Value);
+
+	// 停止当前目标开火；如果产生过后坐力，就等本帧鼠标生效后结算。
+	void StopFire(const FInputActionValue& Value);
+
+	//瞄准回调
+	// 切换角色的瞄准开关。
+	void ToggleAim(const FInputActionValue& Value);
+
+	//奔跑回调
+	// 切换角色的奔跑开关。
+	void ToggleRun(const FInputActionValue& Value);
+
+	// 在默认和瞄准视场角之间平滑过渡。
+	void UpdateCameraFOV(float DeltaTime);
+
+	//更新灵敏度
+	// 按角色状态返回对应的鼠标灵敏度。
+	float UpdateMouseSensitivity(ECharacterState State);
+
+	// 根据角色状态设置移动速度上限。
+	void UpdateMoveSpeed();
+
+	// 根据瞄准、奔跑和移动情况更新角色状态。
+	void UpdatePlayerState();
 
 	// 第一人称相机
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
@@ -115,27 +167,30 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState")
 	bool bPendingFire = false;
 
-	// 移动回调
-	void Move(const FInputActionValue& Value);
-	void MoveCompleted(const FInputActionValue& Value);
+private:
+	// 合成实际可见的视角，供记录基准、停火结算和画面更新共用。
+	FRotator GetRecoilViewRotation(const FRotator& ControlRotation) const;
 
-	// 视角回调
-	void Look(const FInputActionValue& Value);
+	// 停火后只算一次垂直回正量，同时保留停火时的水平朝向。
+	void SettleRecoilRecovery();
 
-	//瞄准回调
-	void ToggleAim(const FInputActionValue& Value);
+	// 本帧鼠标输入生效后处理待结算状态，或逐帧衰减垂直偏移。
+	void UpdateRecoilRecovery(float DeltaTime);
 
-	//奔跑回调
-	void ToggleRun(const FInputActionValue& Value);
+	// 后坐力流程的四个阶段，每次只能处于其中一个。
+	enum class ERecoilState : uint8
+	{
+		Idle,              // 没有待处理的偏移或基准；下次第一发重新记录。
+		Accumulating,      // 这次已经打出第一发；后续各发只叠加偏移。
+		PendingSettlement, // 已停火；等本帧鼠标转动生效后再算一次回正量。
+		Recovering         // 已算好回正量；每帧减少垂直偏移，完成后清掉基准。
+	};
 
-	//开火回调
-	void StartFire(const FInputActionValue& Value);
-	void StopFire(const FInputActionValue& Value);
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Recoil", meta = (ClampMin = "0.1"))
+	float RecoilRecoverySpeed = 12.0f;
 
-	//更新灵敏度
-	float UpdateMouseSensitivity(ECharacterState State);
-
-public:	
-	virtual void Tick(float DeltaTime) override;
-
+	static constexpr double RecoilRecoveryTolerance = 0.01;
+	FVector2D RecoilOffset = FVector2D::ZeroVector;
+	TOptional<double> RecoilStartPitch;
+	ERecoilState RecoilState = ERecoilState::Idle;
 };

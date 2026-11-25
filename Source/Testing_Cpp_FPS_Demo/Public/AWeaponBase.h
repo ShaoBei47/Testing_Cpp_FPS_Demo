@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
 #include "FireInterface.h"
 #include "TimerManager.h"
@@ -61,6 +62,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FireRate")
 	float FireRate = 0.1f;
 
+	//后坐力
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Recoil")
+	float PitchRecoil = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Recoil")
+	float YawRecoilLeft = -0.5f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Recoil")
+	float YawRecoilRight = 0.5f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Hit")
+	FHitResult HitResult;
+
 	//开火timer
 	FTimerHandle FireTimerHandle;
 
@@ -74,9 +88,17 @@ public:
 	//一次开火
 	void FireOneShot();
 
+	//产生后坐力
+	UFUNCTION(Category = "Weapon|Recoil")
+	void AddRecoil();
+
 	//播放武器开火特效
 	UFUNCTION(Category = "Weapon|Effects")
 	void PlayFireEffects();
+
+	//生成命中特效
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
+	void PlayImpactEffects(const FHitResult& Hit);
 
 	//播放武蒙太奇动画
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
@@ -93,4 +115,8 @@ public:
 	//生成弹壳
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Effects")
 	void SpawnCasing();
+
+	//进行射线检测
+	UFUNCTION(Category = "Weapon|Tracing")
+	void FireTracing();
 };
