@@ -1,31 +1,56 @@
 # 项目架构
 
-`Testing_Cpp_FPS_Demo` 是 UE 5.8 第一人称射击原型。项目声明一个运行时 C++ 模块，通过 Enhanced Input 绑定玩家操作，通过武器蓝图事件接入开火表现。 [项目描述](../Testing_Cpp_FPS_Demo.uproject) · [模块依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
+`Testing_Cpp_FPS_Demo` 是 UE 5.8 第一人称射击原型。项目声明一个运行时 C++ 模块，通过 Enhanced Input 绑定玩家操作，通过角色和武器蓝图播放开火与换弹表现。 [项目描述](../Testing_Cpp_FPS_Demo.uproject) · [模块依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
 
 ## 职责与入口
 
 | 系统 | 职责 | 入口 |
 | --- | --- | --- |
 | 游戏启动 | 游戏默认地图和编辑器启动地图均为僵尸模式白盒测试关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ZombieTest_Whitebox](../Content/Maps/ZombieTest/L_ZombieTest_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
-| 角色与输入 | `AMyCharacter` 注册输入映射、生成初始武器并挂到手臂上；每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/Player/BP_MyCharacter.uasset) · [输入配置](../Config/DefaultInput.ini) |
-| 开火分派 | 角色用 `CurrentWeapon` 保存生成的武器。开火按下、松开或取消都通过 `CurrentFireTarget` 调用同一个 C++ `IFireInterface`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [FireInterface.h](../Source/Testing_Cpp_FPS_Demo/Public/FireInterface.h) |
+| 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
+| 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
+| 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |
 | 武器与表现 | `AWeaponBase` 管理连发定时器，首发立即执行。`FireOneShot()` 派发蒙太奇、音效、枪口特效和弹壳的蓝图事件，并把每发后坐力交给武器持有者。 | `StartWeaponFire()`、`StopWeaponFire()`、`FireOneShot()`，[AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [蓝图事件声明](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h) · [BP_WeaponBase](../Content/Weapon/WeaponBase/BP_WeaponBase.uasset) |
+| 换弹 | 角色把换弹请求交给当前武器。`AWeaponBase` 检查弹量和武器状态，维护弹匣与备弹。蓝图播放换弹蒙太奇，枪体蒙太奇的插入通知调用武器补弹，枪体播放结束或中断时恢复 `Idle`。 | `Reload()`、`WeaponReload()`、`ApplyReload()`，[换弹设计与接线](adr/0001-reload-ammo-timing.md) |
+| 武器 UI | 本地角色管理 Widget 生命周期，武器在弹量更新后发出委托，UMG 控件展示已绑定武器的弹量和图标。 | [武器 UI](#武器-ui) |
 | 后坐力回正 | 角色保存视角偏移和开火基准，停火后在角色 `Tick()` 中结算并平滑回正俯仰。 | `ApplyRecoil()`、`SettleRecoilRecovery()`、`UpdateRecoilRecovery()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) |
+| 僵尸翻窗动作预览 | 独立关卡用 Sequencer 展示各版翻窗动作。白盒里的敌人蓝图配置 V3 蒙太奇。 | [V3 蒙太奇](../Content/Zombie/Animation/AM_Zombie_WindowVault_V3.uasset) · [V3 预览关卡](../Content/Zombie/Preview/L_ZombieWindowVault_V3.umap) · [初版预览关卡](../Content/Zombie/Preview/L_ZombieWindowVault_Preview.umap) |
 
-以后实现武器或开火目标切换时，先停掉旧 `CurrentFireTarget` 再更新引用，防止旧对象的连发定时器继续运行。
+## 僵尸 StateTree
+
+- `AZombieAIController::OnPossess()` 启动 `ST_Zombie`。窗外分支依次选窗、接近、取得使用权，按木板数量进入拆板或翻窗。选窗和接近共用 `AZombieEntryWindow::GetApproachPoint()`，带板时返回 `OutsideBoardStrike`，空窗时返回 `OutsideApproach`。Controller 比较完整导航路径的长度。当前候选都失败时等待一秒再试。 [Controller](../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [StateTree](../Content/Zombie/AI/ST_Zombie.uasset) · [任务与条件](../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
+- 窗口负责单个使用者、木板引用及其碰撞和可见性。`FZombieBreakBoardsTask` 驱动角色逐次播放拆板蒙太奇。`UAnimNotify_ZombieBoardImpact` 在资产指定的挥击时刻调用 `CommitWindowBoardStrike()`，角色校验当前蒙太奇并消耗本次挥击的结算机会，窗口复核使用权后移除一块板。最后一挥播放完且板数归零，任务才成功。拆板副本保留前探姿势，胶囊由角色移动控制。 [窗口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [拆板通知](../Source/Testing_Cpp_FPS_Demo/Private/AnimNotify_ZombieBoardImpact.cpp) · [拆板蒙太奇](../Content/Zombie/Animation/Pack/AM_ZombiePack_BoardStrike.uasset)
+- `AZombieCharacter` 校验落点的导航和胶囊空间，再采样 V3 的根骨水平进度，沿带抬升的扫掠轨迹移动胶囊。默认落点仅被本地玩家 0 占用时尝试两侧落点，翻越后段横移。胶囊的翻越扫掠临时忽略该玩家，保留场景碰撞，落地前再次检查占用。成功落地后置位 `bEnteredPlayableArea` 并恢复行走，中断时退回窗外、恢复网格偏移并释放窗口。 [角色源码](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
+- 室内分支用 AI Sight 感知玩家。发现目标后沿 NavMesh 追击，进入攻击范围且无遮挡时停步，由 `TryMeleeAttack()` 复核距离、遮挡及冷却，并在同一帧启动蓝图攻击表现和 `ApplyDamage`。目标拉开时继续追击。丢失视野后走向最后可见位置，等待两秒宽限到期再清理目标并回待机。白盒默认攻击中心距 `120 cm`，冷却 `1 s`，伤害 `10`。 [目标感知](../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp#L90) · [状态树任务](../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp#L156) · [近战入口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp#L281)
+- `BP_ZombieEnemy` 的类默认值配置 StateTree、动画蓝图和拆板、翻窗、近战蒙太奇。近战播放与停止事件在敌人蓝图实现。`ABP_ZombieEnemy` 更新平面速度 `GroundSpeed`，通过 `BS_ZombiePackLocomotion` 在 `0`、`200`、`350 cm/s` 的待机、走路和跑步样本间直接插值。动画包动作从 Manny 重定向到现有 `Sk_Zombie_Skeleton`。动画蓝图使用 `Ignore Root Motion`，C++ 维护导航、胶囊轨迹、窗口使用权和伤害规则。 [敌人蓝图](../Content/Zombie/AI/BP_ZombieEnemy.uasset) · [动画蓝图](../Content/Zombie/AI/ABP_ZombieEnemy.uasset) · [混合空间](../Content/Zombie/Animation/Pack/BS_ZombiePackLocomotion.uasset)
+
+### 僵尸受击与死亡
+
+- `AZombieCharacter::TakeDamage()` 统一结算整体血量。点伤害命中 `head` 时将基础伤害乘以 `2.0`，再按剩余生命结算实际扣血。完整命中结果随 `OnZombieHit` 传给蓝图，普通伤害也能扣血。致死时退出 StateTree、停止移动、释放窗口，并完成拆板或翻窗清理，再由 `OnZombieDied` 切换主网格到布娃娃。非致死受击在站姿且动作蒙太奇空闲时播放受击蒙太奇。 [角色源码](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp) · [受击蒙太奇](../Content/Zombie/Animation/Pack/AM_ZombiePack_HitReact.uasset)
+- `BP_ZombieEnemy::ApplyDismemberment` 将带有效骨名的命中交给 WWG 的 `AC_dismemberment`。命中 `head` 时，只有本次结算后的 `bIsDead` 为真才进入 WWG，非致死爆头保留头部。致死头部命中传给 WWG 的局部伤害至少为头部阈值 `5`，以覆盖低血量致死；该值与头部局部阈值一起维护，整体扣血仍取 C++ 的实际伤害。组件数组以 `Sk_Body` 主网格开头，后接头部和双侧手臂、腿部网格。主网格的 `PA_Zombie` 提供骨骼命中和断肢物理。WWG 按部件数据结算独立阈值、替换网格并断开对应约束。 [敌人蓝图](../Content/Zombie/AI/BP_ZombieEnemy.uasset) · [WWG 肢解组件](../Content/WWG_ZombieLite/Blueprints/AC_dismemberment.uasset)
+- 腿部组件通过 `CrawlOnDismemberment` 标签触发 `Crouch`。爬行沿用当前胶囊尺寸和导航，移动速度上限为 `120 cm/s`。`ABP_ZombieEnemy` 用 `IsCrawling` 在原有站姿混合空间与 WWG 的 `BS_ZombieCrawl` 之间切换，动作蒙太奇仍经 `DefaultSlot` 播放。 [动画蓝图](../Content/Zombie/AI/ABP_ZombieEnemy.uasset) · [爬行混合空间](../Content/WWG_ZombieLite/Animations/BS_ZombieCrawl.uasset)
+
+## 武器 UI
+
+- `AMyCharacter::BeginPlay()` 先生成并挂接初始武器，再为已有的本地 `PlayerController` 从 `WeaponUIClass` 创建 `UUserWidget` 并调用 `AddToPlayerScreen()`。角色持有 Widget 实例，`EndPlay()` 调用 `RemoveFromParent()`。`BP_MyCharacter` 将类配置为 `UI_WeaponUI`。 [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp#L41) · [角色蓝图](../Content/Player/BP_MyCharacter.uasset) · [UMG 依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs#L13)
+- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/Weapon/VIRTUS/BP_VIRTUS.uasset)
+- `UI_WeaponUI::Construct` 从拥有者 Pawn 的 `CurrentWeapon` 取初始引用。`SetWeapon()` 解除旧武器的订阅，将 `RefreshAmmo` 绑定到新武器的 `OnAmmoChanged`，并立即刷新显示。武器无效时折叠控件，武器有效但缺少纹理时只折叠图标。将来接入切枪与丢弃时，装备入口应先停止旧枪连发，再更新 `CurrentWeapon`，把新武器或空引用交给 `SetWeapon()`。 [Widget 蓝图](../Content/UI/UI_WeaponUI.uasset)
 
 ## 射线命中与表现
 
 - `AMyCharacter::SpawnWeapon()` 将角色设为武器的 `Owner`。`GetShotView()` 统一提供第一人称相机的世界位置和射线方向。有控制器时，方向由控制器朝向与后坐力偏移合成，并应用可用的相机俯仰限制。无控制器时使用相机的前向向量。 [MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [MyCharacter.h](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h)
-- 首发和连发经同一个 `AWeaponBase::FireOneShot()`。当前顺序为播放开火表现、生成弹壳、施加本发后坐力、执行 `FireTracing()`、调用 `PlayImpactEffects(HitResult)`。`FireTracing()` 用相机视线对 `ECC_Visibility` 做单条射线检测，开启 `bReturnPhysicalMaterial`，将结果写入蓝图可读的 `HitResult`。 [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [AWeaponBase.h](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h)
+- 首发和连发经同一个 `AWeaponBase::FireOneShot()`。有弹时依次播放开火表现、生成弹壳、施加本发后坐力、执行 `FireTracing()`、调用 `PlayImpactEffects(HitResult)`，最后扣除一发。`FireTracing()` 用相机视线对 `ECC_Visibility` 做单条射线检测，忽略射手和当前武器并返回物理材质。命中后用同一份 `HitResult` 派发一次 `ApplyPointDamage`，保留命中组件、骨名和入射方向。默认枪械伤害为 `20`。 [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp#L90) · [AWeaponBase.h](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h)
 - `PlayImpactEffects(const FHitResult& Hit)` 是由蓝图实现的事件。`BP_WeaponBase` 先检查 `Blocking Hit`，再按 `Phys Mat` 对应的 `EPhysicalSurface` 选择 Niagara、命中音效和贴花。当前蓝图从 `Break Hit Result` 读取 `Location` 和 `Normal`，用于生成位置和贴花朝向。`BP_VIRTUS` 继承此事件实现。表面类型在项目配置的 `PhysicsSettings` 中定义。 [BP_WeaponBase](../Content/Weapon/WeaponBase/BP_WeaponBase.uasset) · [BP_VIRTUS](../Content/Weapon/VIRTUS/BP_VIRTUS.uasset) · [DefaultEngine.ini](../Config/DefaultEngine.ini)
 - 默认分支使用混凝土贴花实例。贴花材质的父材质需使用 `Deferred Decal` 域，目标组件需允许 `Receives Decals`。排查已生成但不可见的贴花时，检查投射位置、法线方向、组件缩放和 `Fade Screen Size`。 [BP_BulletDecal](../Content/Decals/BP_BulletDecal.uasset) · [MI_VFX_BulletDecal_Concrete](../Content/Decals/Materials/MI_VFX_BulletDecal_Concrete.uasset)
 
 ## 模块文档
 
 - [后坐力回正](modules/recoil-recovery.md)说明状态切换、停火结算、回正边界和验收用例。
+- [换弹设计与接线](adr/0001-reload-ammo-timing.md)记录弹量语义、蒙太奇与通知职责、开火衔接规则及验收用例。
 
 ## 验证入口
+
+改动按 [AGENTS.md 的验证策略](../AGENTS.md#验证策略) 选择检查范围。大部分逻辑由编译、静态检查、单元或自动化测试覆盖。UI、物理、资源加载和动画蓝图的运行时变化可做局部 PIE 冒烟，高风险核心玩法和跨系统集成必须明确验收路径并执行 PIE。
 
 Windows 下可在仓库根目录使用 UE 安装目录中的 `Build.bat` 构建 Development Editor。将 `$UEInstallDir` 设为本机的 UE 5.8 安装目录。
 
@@ -34,4 +59,4 @@ $ProjectFile = (Resolve-Path 'Testing_Cpp_FPS_Demo.uproject').Path
 & "$UEInstallDir/Engine/Build/BatchFiles/Build.bat" Development Win64 "-Project=$ProjectFile" -TargetType=Editor
 ```
 
-构建输出用于定位 UHT、编译和链接错误。验证 C++ 改动能在重启后生效时，先关闭编辑器并构建常规项目 DLL，再重新打开编辑器运行 Play In Editor（PIE）。Live Coding 补丁只作为当前编辑器会话的验证依据。
+构建输出用于定位 UHT、编译和链接错误。需要加载新编译的常规项目 DLL 时，先关闭编辑器、构建并重开，再执行选定的编辑器检查或 PIE 用例。Live Coding 补丁只作为当前编辑器会话的验证依据。

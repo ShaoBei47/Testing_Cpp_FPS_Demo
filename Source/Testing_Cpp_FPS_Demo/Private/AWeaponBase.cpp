@@ -3,6 +3,7 @@
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 AWeaponBase::AWeaponBase()
 {
@@ -44,6 +45,16 @@ void AWeaponBase::Tick(float DeltaTime)
 
 }
 
+//应用换弹后子弹更新
+void AWeaponBase::ApplyReload()
+{
+    int ReloadAmmo = FMath::Min(MagSize - CurrentAmmo, TotalAmmo);
+
+    CurrentAmmo += ReloadAmmo;
+    TotalAmmo -= ReloadAmmo;
+    OnAmmoChanged.Broadcast();
+}
+
 void AWeaponBase::AddRecoil()
 {
     if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
@@ -56,7 +67,7 @@ void AWeaponBase::AddRecoil()
 
 bool AWeaponBase::CanFire()
 {
-    return CurrentState == EWeaponState::Idle && TotalAmmo > 0 && CurrentAmmo < MagSize;
+    return CurrentAmmo > 0 && !GetWorldTimerManager().IsTimerActive(FireTimerHandle) && CurrentState == EWeaponState::Idle;
 }
 
 void AWeaponBase::FireOneShot()
@@ -73,10 +84,12 @@ void AWeaponBase::FireOneShot()
     FireTracing();
     PlayImpactEffects(HitResult);
     CurrentAmmo--;
+    OnAmmoChanged.Broadcast();
 }
 
 void AWeaponBase::FireTracing()
 {
+    HitResult = FHitResult();
     if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
     {
         FVector Start;
@@ -87,7 +100,8 @@ void AWeaponBase::FireTracing()
         const FVector End = Start + Direction * 10000;
 
         //重要，如果不设置返回物理材质，命中没设置材质的物体时，不会返回材质的默认值而是返回空值，会导致函数PlayImpactEffects报错
-        FCollisionQueryParams QueryParams;
+        FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(WeaponShot), false, OwnerChar);
+        QueryParams.AddIgnoredActor(this);
         QueryParams.bReturnPhysicalMaterial = true;
 
         bool bHit = GetWorld()->LineTraceSingleByChannel(
@@ -97,6 +111,12 @@ void AWeaponBase::FireTracing()
             ECC_Visibility,
             QueryParams
         );
+        if (bHit && ShotDamage > 0.0f)
+        {
+            // 伤害和命中特效共用本发射线结果，保留骨名及物理材质。
+            UGameplayStatics::ApplyPointDamage(HitResult.GetActor(), ShotDamage, Direction, HitResult,
+                OwnerChar->GetController(), this, nullptr);
+        }
     }
     
 }
@@ -121,31 +141,32 @@ void AWeaponBase::PlayFireEffects()
     PlayMuzzleFlash();
 }
 
+//换弹开始
 void AWeaponBase::WeaponReload()
 {
     if (AMyCharacter* OwnerChar = Cast<AMyCharacter>(GetOwner()))
     {
-        CurrentState = EWeaponState::Reload;
-        OwnerChar->PlayReloadMontage();
-        PlayReloadMontage();
+        if(CurrentState == EWeaponState::Idle && TotalAmmo > 0 && CurrentAmmo < MagSize)
+        { 
+            CurrentState = EWeaponState::Reload;
+            OwnerChar->PlayReloadMontage();
+            PlayReloadMontage();
+        }
     }
 }
 
 void AWeaponBase::StartWeaponFire()
 {
-    if (CurrentAmmo > 0 && !GetWorldTimerManager().IsTimerActive(FireTimerHandle))
-    {
+    FireOneShot();
 
-        FireOneShot();
+    GetWorldTimerManager().SetTimer(
+    FireTimerHandle,//返回句柄
+    this,//绑定对象
+    &AWeaponBase::FireOneShot,//执行函数
+    FireRate,//射速
+    true//looping
+    );
 
-        GetWorldTimerManager().SetTimer(
-            FireTimerHandle,//返回句柄
-            this,//绑定对象
-            &AWeaponBase::FireOneShot,//执行函数
-            FireRate,//射速
-            true//looping
-        );
-    }
 }
 
 void AWeaponBase::StopWeaponFire()

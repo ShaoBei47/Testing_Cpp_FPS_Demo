@@ -10,6 +10,7 @@ class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
+class UUserWidget;
 struct FInputActionValue;
 
 //玩家状态枚举
@@ -47,6 +48,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// 绑定移动、视角、瞄准、奔跑和开火输入。
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
@@ -62,14 +64,14 @@ protected:
 	// 松开移动输入时清掉移动轴值并退出奔跑。
 	void MoveCompleted(const FInputActionValue& Value);
 
-	// 生成并挂载初始武器，同时设置当前开火目标。
+	// 生成并挂载初始武器。
 	void SpawnWeapon();
 
 	//开火回调
-	// 检查角色状态，再让当前目标开始开火。
+	// 检查角色状态，再让当前武器开火。
 	void StartFire(const FInputActionValue& Value);
 
-	// 停止当前目标开火；如果产生过后坐力，就等本帧鼠标生效后结算。
+	// 停止当前武器开火。如果产生过后坐力，就等本帧鼠标生效后结算。
 	void StopFire(const FInputActionValue& Value);
 
 	//瞄准回调
@@ -146,10 +148,8 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<AWeaponBase> CurrentWeapon;
 
-	//当前开火武器
-	//目前没有使用的地方，未来若添加非继承WeaponBase的武器如场景机关等，在切换时设置该变量，调用它的StartWeaponFire接口
-	UPROPERTY()
-	TObjectPtr<AActor> CurrentFireTarget;
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|UI")
+	TSubclassOf<UUserWidget> WeaponUIClass;
 
 	// 玩家状态变量
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "PlayerState")
@@ -177,6 +177,9 @@ protected:
 	bool bPendingFire = false;
 
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> WeaponUI;
+
 	// 合成实际可见的视角，供记录基准、停火结算和画面更新共用。
 	FRotator GetRecoilViewRotation(const FRotator& ControlRotation) const;
 

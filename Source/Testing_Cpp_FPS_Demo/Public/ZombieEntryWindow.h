@@ -1,0 +1,54 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ZombieEntryWindow.generated.h"
+
+class AStaticMeshActor;
+class AZombieCharacter;
+
+UCLASS()
+class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AZombieEntryWindow();
+
+	FVector GetApproachPoint() const;
+	FVector GetVaultStart() const;
+	FVector GetInsideLanding() const;
+	float GetVaultLift() const { return VaultLift; }
+	bool HasBoards() const { return RemainingBoards > 0; }
+	bool TryClaim(AZombieCharacter* Zombie);
+	bool IsClaimedBy(const AZombieCharacter* Zombie) const;
+	void Release(const AZombieCharacter* Zombie);
+	bool TryRemoveBoard(const AZombieCharacter* Zombie);
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(EditInstanceOnly, Category = "Window")
+	TArray<TObjectPtr<AStaticMeshActor>> BoardActors;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Window", meta = (AllowPrivateAccess = "true"))
+	int32 RemainingBoards = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Window")
+	FVector OutsideApproach = FVector(-145.0, 0.0, 0.0);
+
+	UPROPERTY(EditAnywhere, Category = "Window")
+	FVector OutsideBoardStrike = FVector(-101.0, 0.0, 0.0);
+
+	UPROPERTY(EditAnywhere, Category = "Window")
+	FVector OutsideVaultStart = FVector(-104.0, 0.0, 0.0);
+
+	UPROPERTY(EditAnywhere, Category = "Window")
+	FVector InsideLanding = FVector(110.0, 0.0, 0.0);
+
+	UPROPERTY(EditAnywhere, Category = "Window", meta = (ClampMin = "0"))
+	float VaultLift = 80.0f;
+
+	TWeakObjectPtr<AZombieCharacter> User;
+};

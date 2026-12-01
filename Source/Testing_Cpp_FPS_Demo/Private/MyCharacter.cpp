@@ -1,6 +1,6 @@
 #include "MyCharacter.h"
-#include "FireInterface.h"
 #include "AWeaponBase.h"
+#include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -52,7 +52,26 @@ void AMyCharacter::BeginPlay()
 
     SpawnWeapon();
 
+    if (APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->IsLocalPlayerController() && WeaponUIClass)
+    {
+        WeaponUI = CreateWidget<UUserWidget>(PC, WeaponUIClass);
+        if (WeaponUI)
+        {
+            WeaponUI->AddToPlayerScreen();
+        }
+    }
+
     if (Camera)  Camera->SetFieldOfView(DefaultFOV);
+}
+
+void AMyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (WeaponUI)
+    {
+        WeaponUI->RemoveFromParent();
+    }
+
+    Super::EndPlay(EndPlayReason);
 }
 
 // 每帧更新后坐力、相机与手臂的朝向，以及角色移动状态。
@@ -206,7 +225,7 @@ void AMyCharacter::SettleRecoilRecovery()
 }
 
 //初始化武器
-// 生成并挂载初始武器，同时把它设为当前开火目标。
+// 生成并挂载初始武器。
 void AMyCharacter::SpawnWeapon()
 {
     if (!StartingWeaponClass || !ArmMesh) return;
@@ -219,8 +238,6 @@ void AMyCharacter::SpawnWeapon()
     CurrentWeapon = GetWorld()->SpawnActor<AWeaponBase>(
         StartingWeaponClass, GetActorTransform(), Params);
 
-    CurrentFireTarget = CurrentWeapon.Get();
-
     if (CurrentWeapon)
     {
         CurrentWeapon->AttachToComponent(ArmMesh, FAttachmentTransformRules::SnapToTargetIncludingScale);
@@ -228,28 +245,22 @@ void AMyCharacter::SpawnWeapon()
 }
 
 //开火
-// 检查角色能否开火，再通过接口启动当前目标。
+// 检查角色能否开火，再让当前武器开火。
 void AMyCharacter::StartFire(const FInputActionValue& Value)
 {
-    if (!bIsFiring && !bIsDead)
+    if (!bIsFiring && !bIsDead && CurrentState != ECharacterState::Run && CurrentWeapon->CanFire())
     {
-        if (CurrentState != ECharacterState::Run)
-        {
-            if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentFireTarget.Get()))
-            {  
-                bIsFiring = true;
-                FireInterface->StartWeaponFire();
-            }
-        }
+        bIsFiring = true;
+        CurrentWeapon->StartWeaponFire();
     }
 }
 
 // 立即停掉连发；本轮打过才安排结算，等本帧鼠标输入生效。
 void AMyCharacter::StopFire(const FInputActionValue& Value)
 {
-    if (IFireInterface* FireInterface = Cast<IFireInterface>(CurrentFireTarget.Get()))
+    if (CurrentWeapon)
     {
-        FireInterface->StopWeaponFire();
+        CurrentWeapon->StopWeaponFire();
     }
 
     bIsFiring = false;
@@ -258,6 +269,12 @@ void AMyCharacter::StopFire(const FInputActionValue& Value)
     {
         RecoilState = ERecoilState::PendingSettlement;
     }
+
+    //如果没子弹了，自动尝试换弹
+	if (CurrentWeapon && CurrentWeapon->GetCurrentAmmo() <= 0)
+	{
+        Reload();
+	}
 }
 
 //瞄准
