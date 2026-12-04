@@ -1,10 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Camera/CameraTypes.h"
 #include "GameFramework/Character.h"
 #include "MyCharacter.generated.h"
 
 class AWeaponBase;
+class APlayerCameraManager;
+class UBloodUI;
+class UCameraShakeBase;
 class USpringArmComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
@@ -45,6 +49,9 @@ public:
 	//播放换弹动画
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Reload")
 	void PlayReloadMontage();
+
+	//受伤
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -112,6 +119,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Camera|FOV")
 	float AimInterpSpeed = 15.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|HitReaction")
+	TSubclassOf<UCameraShakeBase> HitCameraShakeClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|HitReaction", meta = (ClampMin = "0.0"))
+	float HitCameraShakeScale = 1.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|HitReaction")
+	ECameraShakePlaySpace HitCameraShakePlaySpace = ECameraShakePlaySpace::CameraLocal;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|HitReaction", meta = (EditCondition = "HitCameraShakePlaySpace == ECameraShakePlaySpace::UserDefined"))
+	FRotator HitCameraShakeUserPlaySpaceRot = FRotator::ZeroRotator;
+
 	//输入
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
@@ -151,6 +170,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|UI")
 	TSubclassOf<UUserWidget> WeaponUIClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Health|UI")
+	TSubclassOf<UBloodUI> BloodUIClass;
+
 	// 玩家状态变量
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "PlayerState")
 	ECharacterState CurrentState = ECharacterState::Idle;
@@ -176,7 +198,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "PlayerState")
 	bool bPendingFire = false;
 
+	//血量
+	UPROPERTY(EditDefaultsOnly, Category = "Health")
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Health")
+	float CurrentHealth = MaxHealth;
+
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UBloodUI> BloodUI;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> WeaponUI;
 
@@ -186,8 +218,14 @@ private:
 	// 停火后只算一次垂直回正量，同时保留停火时的水平朝向。
 	void SettleRecoilRecovery();
 
+	// 上一次受击抖动完全结束后，才允许本次受击启动新的一轮。
+	void TryPlayHitCameraShake();
+
 	// 本帧鼠标输入生效后处理待结算状态，或逐帧衰减垂直偏移。
 	void UpdateRecoilRecovery(float DeltaTime);
+
+	TWeakObjectPtr<UCameraShakeBase> ActiveHitCameraShake;
+	TWeakObjectPtr<APlayerCameraManager> HitCameraShakeManager;
 
 	// 后坐力流程的四个阶段，每次只能处于其中一个。
 	enum class ERecoilState : uint8

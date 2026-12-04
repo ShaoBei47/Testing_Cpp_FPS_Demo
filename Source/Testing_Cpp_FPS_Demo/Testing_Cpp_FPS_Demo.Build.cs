@@ -8,9 +8,9 @@ public class Testing_Cpp_FPS_Demo : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AIModule" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AIModule", "UMG" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "NavigationSystem", "StateTreeModule", "GameplayStateTreeModule" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem", "StateTreeModule", "GameplayStateTreeModule" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

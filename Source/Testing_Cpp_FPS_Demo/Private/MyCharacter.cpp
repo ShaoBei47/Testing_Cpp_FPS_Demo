@@ -1,5 +1,6 @@
 #include "MyCharacter.h"
 #include "AWeaponBase.h"
+#include "BloodUI.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
@@ -8,8 +9,10 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/DamageEvents.h"
 
 // 创建手臂和相机，并设置角色的基础移动参数。
 AMyCharacter::AMyCharacter()
@@ -61,11 +64,39 @@ void AMyCharacter::BeginPlay()
         }
     }
 
+    if (APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->IsLocalPlayerController() && BloodUIClass)
+    {
+        BloodUI = CreateWidget<UBloodUI>(PC, BloodUIClass);
+        if (BloodUI)
+        {
+            BloodUI->AddToPlayerScreen();
+        }
+    }
+
     if (Camera)  Camera->SetFieldOfView(DefaultFOV);
+
+	//初始化血量
+	CurrentHealth = MaxHealth;
+
 }
 
 void AMyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (APlayerCameraManager* CameraManager = HitCameraShakeManager.Get())
+    {
+        if (UCameraShakeBase* Shake = ActiveHitCameraShake.Get(); Shake && Shake->IsActive())
+        {
+            CameraManager->StopCameraShake(Shake, true);
+        }
+    }
+    ActiveHitCameraShake.Reset();
+    HitCameraShakeManager.Reset();
+
+    if (BloodUI)
+    {
+        BloodUI->RemoveFromParent();
+    }
+
     if (WeaponUI)
     {
         WeaponUI->RemoveFromParent();
@@ -277,6 +308,41 @@ void AMyCharacter::StopFire(const FInputActionValue& Value)
 	}
 }
 
+//受伤逻辑
+float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+    if (DamageAmount <= 0.f || bIsDead)
+    {
+        return 0.f;
+    }
+
+	float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+    ActualDamage = FMath::Min(ActualDamage, CurrentHealth);
+	
+
+	CurrentHealth -= ActualDamage;
+
+    if (CurrentHealth <= 0)
+    {
+        CurrentHealth = 0.f;
+        bIsDead = true;
+
+        //TODO:执行死亡逻辑Die()
+    }
+
+    if (ActualDamage > 0.0f && BloodUI)
+    {
+        BloodUI->ShowBlood();
+    }
+
+    if (ActualDamage > 0.0f)
+    {
+        TryPlayHitCameraShake();
+    }
+
+    return ActualDamage;
+}
+
 //瞄准
 // 切换瞄准开关，由每帧更新应用瞄准状态和视场角。
 void AMyCharacter::ToggleAim(const FInputActionValue& Value)
@@ -289,6 +355,38 @@ void AMyCharacter::ToggleAim(const FInputActionValue& Value)
 void AMyCharacter::ToggleRun(const FInputActionValue& Value)
 {
     bIsRunning = !bIsRunning;
+}
+
+void AMyCharacter::TryPlayHitCameraShake()
+{
+    if (!HitCameraShakeClass || HitCameraShakeScale <= 0.0f)
+    {
+        return;
+    }
+
+    // 淡出也属于本轮播放，期间的受击不重启、不叠加，也不排队。
+    if (const UCameraShakeBase* Shake = ActiveHitCameraShake.Get(); Shake && Shake->IsActive() && !Shake->IsFinished())
+    {
+        return;
+    }
+
+    APlayerController* PC = Cast<APlayerController>(Controller);
+    if (!PC || !PC->IsLocalPlayerController() || !PC->PlayerCameraManager)
+    {
+        return;
+    }
+
+    FCameraShakeInfo ShakeInfo;
+    GetDefault<UCameraShakeBase>(HitCameraShakeClass)->GetShakeInfo(ShakeInfo);
+    if (!ShakeInfo.Duration.IsFixed() || !FMath::IsFinite(ShakeInfo.Duration.Get()) || ShakeInfo.Duration.Get() <= 0.0f)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Hit camera shake requires a positive fixed duration: %s"), *GetNameSafe(HitCameraShakeClass.Get()));
+        return;
+    }
+
+    HitCameraShakeManager = PC->PlayerCameraManager;
+    ActiveHitCameraShake = PC->PlayerCameraManager->StartCameraShake(
+        HitCameraShakeClass, HitCameraShakeScale, HitCameraShakePlaySpace, HitCameraShakeUserPlaySpaceRot);
 }
 
 //更新FOV

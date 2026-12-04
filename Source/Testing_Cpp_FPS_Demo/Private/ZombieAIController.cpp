@@ -3,6 +3,7 @@
 #include "AISystem.h"
 #include "Components/StateTreeAIComponent.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "MyCharacter.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
@@ -62,25 +63,24 @@ AZombieCharacter* AZombieAIController::GetZombie() const
 	return Cast<AZombieCharacter>(GetPawn());
 }
 
-AMyCharacter* AZombieAIController::GetTargetPlayer() const
+AMyCharacter* AZombieAIController::GetPursuitTarget() const
 {
+	if (const AZombieCharacter* Zombie = GetZombie(); Zombie && Zombie->bEnteredPlayableArea)
+	{
+		return Cast<AMyCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	}
 	AMyCharacter* Player = TargetPlayer.Get();
-	return Player && Player->IsPlayerControlled() ? Player : nullptr;
-}
-
-bool AZombieAIController::HasVisibleTarget() const
-{
-	return bTargetVisible && GetTargetPlayer();
+	return bTargetVisible && Player && Player->IsPlayerControlled() ? Player : nullptr;
 }
 
 bool AZombieAIController::ShouldContinueSearch() const
 {
-	return GetTargetPlayer() && GetWorld()->GetTimeSeconds() < SearchUntil;
+	return TargetPlayer.IsValid() && GetWorld()->GetTimeSeconds() < SearchUntil;
 }
 
 void AZombieAIController::ClearLostTarget()
 {
-	if (!HasVisibleTarget() && !ShouldContinueSearch())
+	if (!GetPursuitTarget() && !ShouldContinueSearch())
 	{
 		TargetPlayer.Reset();
 		bTargetVisible = false;

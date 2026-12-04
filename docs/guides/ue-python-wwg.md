@@ -1,6 +1,6 @@
 # UE Python 与 WWG 接入经验
 
-本文记录 `2026-11-30` 僵尸受击阶段的接口排错和接入约定，核对环境为 UE `5.8.2`。引擎或插件升级后先用最小探针确认接口。稳定职责见 [僵尸受击与死亡](../architecture.md#僵尸受击与死亡)，本轮验证范围见 [交接](../handoff.md#已验证与排查结论)。
+本文整理截至 `2026-12-02` 僵尸受击、WWG 与蓝图通知接入中的接口经验，核对环境为 UE `5.8.2`。引擎或插件升级后先用最小探针确认接口。稳定职责见 [僵尸受击与死亡](../architecture.md#僵尸受击与死亡)，本轮验证范围见 [交接](../handoff.md#已验证与排查结论)。
 
 ## 先确认接口，再选择验证范围
 
@@ -24,6 +24,14 @@
 | 直接读取 `EdGraph.nodes` | 属性受保护。本轮通过 `BlueprintGraphEditor` 查询节点与引脚，见下方入口。 |
 | 用显示名称 `Boolean` 请求基础引脚类型 | `BlueprintEditorLibrary.get_basic_type_by_name("bool")` 使用内部类型名，错误名称会警告并回退到 `int`。 |
 | 蓝图组件模板与 PIE 实例混用 | 先确认操作对象。`SubobjectDataBlueprintFunctionLibrary.get_object()` 在本轮给出弃用提示，后续按上下文核对 `get_associated_object()` 或 `get_object_for_blueprint()`。 |
+
+### 通知与蓝图查询的补充接口
+
+- `AnimMontage.Notifies` 在当前 Python 中受保护，使用 `unreal.AnimationLibrary.get_animation_notify_events(montage)` 获取通知事件，再读取事件的 `notify` 与 `montage_tick_type`。该接口可查询蒙太奇。
+- `Blueprint.parent_class` 在本轮未开放给 Python。可用 `blueprint.generated_class()` 获取生成类，通过其 CDO 的类型判断所需基类，并检查蓝图编译及图节点错误。
+- 构造工具集的 `PinID` 时，本轮关键字初始化曾留下空 `node`。显式赋值 `node`、`index_id`、`direction` 后检查实际值，再创建连接。直接调用工具集封装函数时，部分异常只作为脚本警告输出，接线后还需读回连接并编译。
+- 运行时修改组件属性可能重建 Actor 或组件，旧对象可能变为 `TRASH_*`。设置后重新获取实例与组件；测试优先直接使用生产数据，避免为了瞄准而改动被测对象。
+- 自定义蓝图 `AnimNotify` 的 `Received Notify` 应将自身 `Animation` 参数传给玩法入口。通知放在蒙太奇中，才能满足当前拆板结算的来源校验。原生通知的 `bIsNativeBranchingPoint` 删除后，需要在蒙太奇的具体通知事件上手动配置 `Branching Point`。
 
 ### HitResult 返回顺序
 
@@ -60,33 +68,23 @@ hit_bone = str(values[11])
 - 需要加载新编译的常规 C++ DLL 时，按架构文档关闭编辑器、构建并重开。核验从磁盘加载的保存结果时可安排一次独立读取。将这些重启与纯脚本排错区分记录。
 - 出错后先定位第一条 Python 异常或蓝图运行时错误。接口调用失败时回到探针，业务断言失败时检查输入、命中和状态，重复启动完整流程之前先确认失败原因已修复。
 
-## WWG 右臂接入的早期验证
+## WWG 接入排错
 
-本节记录单侧右臂时验证到的接口和约束。现行头部、四肢及断腿爬行的接线见 [僵尸受击与死亡](../architecture.md#僵尸受击与死亡)，实际结果见 [交接](../handoff.md#已验证与排查结论)。
+当前职责、部位配置和头部致死门禁见 [僵尸受击与死亡](../architecture.md#僵尸受击与死亡)，以下保留可复用的排查结论。
 
-### 网格和数据
-
-- `BP_ZombieEnemy` 的主网格为 `Sk_Body`，头部与四肢组件通过 `SetLeaderPoseComponent` 共享主网格姿势。主网格使用 `PA_Zombie`，提供射线命中和断肢物理模拟。
-- `AC_dismemberment.Fn_OwnerDamaged` 接收 `Damage`、完整 `Hit` 和 `DismemberableComponents`。它按命中骨名匹配部位，再按组件标签找到需要替换的网格。右臂标签需覆盖对应骨名，本轮实际命中 `lowerarm_r`。
-- 右臂试接入时传入数组 `[CharacterMesh0, RArm]`。WWG 在函数内部直接使用数组索引 `0` 执行约束断开、局部物理模拟和冲量，主网格必须放首位。
-- 最初只传 `[RArm]` 时，网格已经切换成 `Sk_RArmDamage`，但该从属组件禁用碰撞，局部物理操作触发 `Invalid Bodies` 警告。修正数组首项为主网格后，警告消失，`mesh.is_simulating_physics(hit_bone)` 通过。
-- WWG 的身体部位状态取自组件 `DismembermentStruct`，右臂配置沿用示例对应记录。后续扩展其它部位时重新核对记录、标签、替换资产和物理约束。
-
-### 验证与职责
-
-- 整体生命由 C++ `TakeDamage()` 结算，右臂局部状态和表现由蓝图与 WWG 组件处理。`OnZombieHit` 中先按右臂骨名筛选，再调用组件。肢解成功后通过 `RightArmDismembered` 防止同一实例重复触发。
-- 验证至少覆盖整体扣血、`Sk_RArm → Sk_RArmDamage`、命中骨物理模拟、重复命中时部件状态保持，以及出现过的物理警告是否消失。单凭网格名称切换不足以确认断肢物理完成。
-- 实枪验证前先稳定相机和朝向，再确认实际枪械射线命中的 Actor、骨名及消耗弹数。独立骨骼射线加 `ApplyPointDamage` 可检查接收端逻辑，实枪用例再覆盖输入与武器派发链路。
-- 本轮 `armfire` 用例临时关闭后坐力以固定准星，日志已记录此条件。`-NullRHI` 覆盖命中和运行时骨骼、物理状态，渲染观感仍需带画面验收。
+- `Fn_OwnerDamaged` 的组件数组索引 `0` 用于断约束、局部物理模拟及冲量。只传从属手臂组件时，虽已换成受损网格，仍因该组件缺少可用碰撞体而出现 `Invalid Bodies`。传入主网格作为首项后物理验证通过。
+- 部位数据、触发骨名和网格组件标签共同影响匹配，先核实真实 `Hit.BoneName`。早期右臂用例的 `RightArmDismembered` 门禁已由现行 WWG 各部位状态替代，后续以当前蓝图为准。
+- 整体实际扣血会被剩余生命截断，低血量致死伤害可能不足以跨越 WWG 局部阈值。现行敌人蓝图对致死 `head` 命中保证局部输入至少为 `5`，并保留整体实际扣血。维护数据时同步核对这一阈值。
+- 网格名称切换、物理模拟、约束断开和渲染画面分别提供证据。检查重复命中、对应部位是否唯一变化，以及已出现的物理警告是否消失。
+- 独立骨骼射线加 `ApplyPointDamage` 可验证接收端。真实武器用例再覆盖输入或 `FireTracing()` 与派发链路，日志应注明入口和固定相机、后坐力及时间缩放等测试条件。
 
 ## 本机复查线索
 
-以下脚本和日志位于 Git 忽略的 `Saved/`，接续时先确认本机文件存在。
+这些脚本和日志位于 Git 忽略的 `Saved/`，先核对存在性、退出逻辑和版本预期。
 
 | 入口 | 内容 |
 | --- | --- |
-| `Saved/ZombieDamagePIE.py` | 本轮可运行用例，含元组读取、射线、输入、死亡和右臂检查 |
-| `Saved/Logs/ZombieHitAuthoringProbe.log`、`ZombieArmProbe.log` | API 探针、组件标签和接口签名 |
-| `Saved/Logs/ZombieArmPhysicsAuthor.log` | 修正组件数组的保存记录 |
-| `Saved/Logs/ZombieDamageArmFirePIE.log`、`ZombieDamageArmPIE.log` | 网格切换、命中骨物理模拟与重复命中结果 |
-| `Saved/Logs/ZombieDamageCorePIE-backup-*.log`、`ZombieDamageArmPIE-backup-*.log` | 接口错误与早期物理警告，文件名区分各次运行 |
+| `Saved/ZombieHeadshotPIE.py`、`Saved/Logs/ZombieHeadshotPIE_2.log` | 当前爆头倍率、非致死保头、低血量致死断头和躯干、右臂回归 |
+| `Saved/ZombieDismembermentPIE.py`、`Saved/Logs/ZombieDismembermentFinalPIE.log` | 五部位物理和爬行，以及当时的入侵与死亡回归；头部预期属于倍率改动前版本 |
+| `Saved/Logs/ZombieArmPhysicsAuthor.log` | WWG 主网格数组首项的修正记录 |
+| `Saved/ZombieBoardNotifyCleanupCheck.py`、`Saved/Logs/ZombieBoardNotifyCleanupVerifiedAssets.log` | 新通知蓝图与蒙太奇加载检查，曾因 `Queued` 断言失败；最终 `Branching Point` 配置和 PIE 来自用户手动反馈 |

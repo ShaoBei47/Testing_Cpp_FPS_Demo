@@ -20,9 +20,8 @@ public:
 	AZombieAIController();
 
 	AZombieCharacter* GetZombie() const;
-	AMyCharacter* GetTargetPlayer() const;
+	AMyCharacter* GetPursuitTarget() const;
 	FVector GetLastSeenLocation() const { return LastSeenLocation; }
-	bool HasVisibleTarget() const;
 	bool ShouldContinueSearch() const;
 	void ClearLostTarget();
 	AZombieEntryWindow* GetSelectedWindow() const { return SelectedWindow.Get(); }

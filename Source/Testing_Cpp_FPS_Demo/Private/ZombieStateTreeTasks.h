@@ -100,8 +100,8 @@ struct FZombieVaultWindowTask : public FStateTreeAIActionTaskBase
 UENUM()
 enum class EZombieTargetTest : uint8
 {
-	Visible,
-	Lost,
+	Visible UMETA(DisplayName = "Has Pursuit Target"),
+	Lost UMETA(DisplayName = "No Pursuit Target"),
 	SearchExpired,
 	CanMelee,
 	NeedsChase

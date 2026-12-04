@@ -160,20 +160,20 @@ bool FZombieTargetCondition::TestCondition(FStateTreeExecutionContext& Context) 
 	{
 		return false;
 	}
-	const bool bVisible = Controller->HasVisibleTarget();
+	const AMyCharacter* Target = Controller->GetPursuitTarget();
 	const AZombieCharacter* Zombie = Controller->GetZombie();
 	switch (Test)
 	{
 	case EZombieTargetTest::Visible:
-		return bVisible;
+		return Target != nullptr;
 	case EZombieTargetTest::Lost:
-		return !bVisible;
+		return Target == nullptr;
 	case EZombieTargetTest::SearchExpired:
-		return !bVisible && !Controller->ShouldContinueSearch();
+		return !Target && !Controller->ShouldContinueSearch();
 	case EZombieTargetTest::CanMelee:
-		return bVisible && Zombie && Zombie->CanMelee(*Controller->GetTargetPlayer());
+		return Target && Zombie && Zombie->CanMelee(*Target);
 	case EZombieTargetTest::NeedsChase:
-		return bVisible && Zombie && !Zombie->CanMelee(*Controller->GetTargetPlayer());
+		return Target && Zombie && !Zombie->CanMelee(*Target);
 	}
 	return false;
 }
@@ -182,13 +182,14 @@ EStateTreeRunStatus FZombieMoveToPlayerTask::EnterState(FStateTreeExecutionConte
 {
 	AZombieAIController* Controller = GetZombieController(Context);
 	AZombieCharacter* Zombie = Controller ? Controller->GetZombie() : nullptr;
-	if (!Zombie || !Controller->GetTargetPlayer())
+	AMyCharacter* Target = Controller ? Controller->GetPursuitTarget() : nullptr;
+	if (!Zombie || !Target)
 	{
 		return EStateTreeRunStatus::Failed;
 	}
 	FInstanceDataType& Data = Context.GetInstanceData(*this);
 	Data.AIController = Controller;
-	Data.TargetActor = Controller->GetTargetPlayer();
+	Data.TargetActor = Target;
 	Data.bTrackMovingGoal = true;
 	Data.bAllowPartialPath = false;
 	Data.bReachTestIncludesAgentRadius = false;
@@ -247,7 +248,7 @@ EStateTreeRunStatus FZombieIdleTask::Tick(FStateTreeExecutionContext& Context, f
 	AZombieAIController* Controller = GetZombieController(Context);
 	float& Elapsed = Context.GetInstanceData(*this).Elapsed;
 	Elapsed += DeltaTime;
-	return Elapsed >= 0.25f && Controller && Controller->HasVisibleTarget() ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
+	return Elapsed >= 0.25f && Controller && Controller->GetPursuitTarget() ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
 }
 
 EStateTreeRunStatus FZombieMeleeTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
@@ -266,11 +267,12 @@ EStateTreeRunStatus FZombieMeleeTask::EnterState(FStateTreeExecutionContext& Con
 EStateTreeRunStatus FZombieMeleeTask::Tick(FStateTreeExecutionContext& Context, float DeltaTime) const
 {
 	AZombieAIController* Controller = GetZombieController(Context);
-	if (Controller && Controller->HasVisibleTarget())
+	AMyCharacter* Target = Controller ? Controller->GetPursuitTarget() : nullptr;
+	if (Target)
 	{
 		if (AZombieCharacter* Zombie = Controller->GetZombie())
 		{
-			Zombie->TryMeleeAttack(*Controller->GetTargetPlayer());
+			Zombie->TryMeleeAttack(*Target);
 		}
 	}
 	return EStateTreeRunStatus::Running;

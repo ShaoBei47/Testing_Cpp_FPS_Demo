@@ -31,6 +31,8 @@ public:
 	void CancelWindowVault();
 	bool CanLandInside(const AZombieEntryWindow& Window) const;
 	bool CanMelee(const APawn& Target) const;
+	// 由拆板动画通知调用，校验来源蒙太奇并结算本次挥击。
+	UFUNCTION(BlueprintCallable, Category = "Zombie|Vault")
 	void CommitWindowBoardStrike(const UAnimSequenceBase* Animation);
 	UStateTree* GetZombieStateTree() const { return ZombieStateTree; }
 	bool IsWindowBoardStrikeActive() const { return BoardStrikeWindow.IsValid(); }
