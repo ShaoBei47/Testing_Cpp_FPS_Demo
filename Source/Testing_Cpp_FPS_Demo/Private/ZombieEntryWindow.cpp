@@ -54,6 +54,7 @@ void AZombieEntryWindow::Release(const AZombieCharacter* Zombie)
 	}
 }
 
+// 校验窗口使用权，移除一块板并关闭其碰撞。
 bool AZombieEntryWindow::TryRemoveBoard(const AZombieCharacter* Zombie)
 {
 	if (!IsClaimedBy(Zombie) || !HasBoards())

@@ -1,14 +1,24 @@
 # 开发交接
 
-更新时间 `2026-12-02`，整理时 HEAD 为 `478e8be`。先读 [AGENTS.md](../AGENTS.md)，再按任务查 [架构](architecture.md#僵尸-statetree) 和 [UE Python 与 WWG 接入](guides/ue-python-wwg.md)。接续时核对当前工作树并保留已有改动，资产提交使用 Git LFS。
+更新时间 `2026-12-09`，整理时 HEAD 为 `ed84012`。先读 [AGENTS.md](../AGENTS.md)，再按任务查 [架构](architecture.md#僵尸-statetree) 和 [UE Python 与 WWG 接入](guides/ue-python-wwg.md)。接续时核对当前工作树并保留已有改动，资产提交使用 Git LFS。
 
 ## 本次目标与完成状态
 
+### 僵尸回合刷新（已接入维修站）
+
+维修站关卡已保存一个 `Zombie Round Manager`、五个室外 `Zombie Spawn` 点和十回合正式配置，移除该图原来的五只预置僵尸。运行时生成 `BP_ZombieEnemy`，由现有 Controller 和 StateTree 接管。`AZombieRoundManager` 通过角色死亡事件记账，玩家死亡立即停刷。回合开始时按配置为 `BP_VIRTUS` 补足备弹差额。 [僵尸回合与刷怪](modules/zombie-rounds.md) · [管理器源码](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp)
+
+Win64 Development Editor 构建通过，见 `Saved/Logs/ZombieRoundsBuild.log`。保存关卡后在独立编辑器中重新打开，核对五个刷怪点、五扇窗及十回合配置。随后用有渲染 PIE 运行两个短回合，测试值只在内存中覆盖，结束后核对磁盘地图哈希与测试前一致。见 `Saved/ZombieRoundsPIE.py` 和 `Saved/Logs/ZombieRoundsRenderedPIE.log` 的 `ZOMBIE_ROUNDS_PIE_PASS`。
+
+- 第一轮总计 4 只，上限 2 只。达到上限时待刷 2 只，保持在场 2 只，随后击杀逐一补位；待刷为零仍要等在场清空才进入下一轮准备。五个点均在两轮内成功生成，五只运行时 AI 均选到窗。Loading 和 Parts 窗均拆完三块板并开始翻窗，Loading 僵尸完成落地。
+- 第二轮总计 3 只。出现首只时待刷 2 只，脚本对玩家派发致死伤害，状态立即进入 `Lost`。再击杀在场僵尸后继续观察 `2.75 s`，超过两个测试刷新间隔，待刷数始终为 2。核对了首轮 `80 HP`、第二轮 `95 HP` 的临时生成值及第二轮备弹从 `210` 补到 `220`，弹匣保持 30。
+- 待验收正式十回合节奏、最后回合胜利、高回合争窗、刷点阻塞重试和异常销毁补位。两轮 PIE 使用脚本派发伤害，武器命中和 HUD 画面由各自专项验证覆盖。
+
 ### 维修站白盒
 
-[L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) 是独立可玩关卡。在内容浏览器打开后按 Play，从主维修车间出生。仓储侧经过零件仓和工具间，设备侧经过值班室和机电间，两侧经后勤走廊返回车间。五只预置僵尸分别从五扇窗入侵。
+[L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) 是独立可玩关卡。在内容浏览器打开后按 Play，从主维修车间出生。仓储侧经过零件仓和工具间，设备侧经过值班室和机电间，两侧经后勤走廊返回车间。当前版本由回合管理器从室外刷新僵尸。
 
-有渲染 PIE 中，五窗木板均依次从三块降至零，五只僵尸均播放 V3 并落入室内，玩家随后受到一次近战伤害。玩家逐窗助跑起跳均被空窗挡在室内。重新打开磁盘关卡后，在 PIE 副本移除僵尸，实际驱动玩家走完两条回路和机电间捷径。日志为 `Saved/Logs/DepotPlay.log`，出生视角截图为 `Saved/DepotServiceBay.png`。后续试玩重点是五窗同时入侵时的防守节奏。
+早期预置僵尸版本的有渲染 PIE 中，五窗木板均依次从三块降至零，五只僵尸均播放 V3 并落入室内，玩家随后受到一次近战伤害。玩家逐窗助跑起跳均被空窗挡在室内。重新打开磁盘关卡后，在 PIE 副本移除僵尸，实际驱动玩家走完两条回路和机电间捷径。日志为 `Saved/Logs/DepotPlay.log`，出生视角截图为 `Saved/DepotServiceBay.png`。
 
 维修站室内追击已改为翻窗落地后锁定玩家。单只机电间僵尸在 `-NullRHI` PIE 中通过三项检查：落地前从未看见玩家，仍绕墙追到并命中；追击中失去视野超过两秒、玩家再次换位，仍绕行至新位置并命中；双方中心相距约 95 cm 且隔墙时，持续 1.6 秒未造成伤害。见 `Saved/DepotPursuitPIE.py` 和 `Saved/Logs/DepotPursuitPIE.log`。主编辑器占用常规 DLL，本次通过 Development Editor 带编号模块构建，在新编辑器进程中验证。
 
@@ -19,39 +29,17 @@
 - 单只室外僵尸按完整可达路径选窗，逐块拆板，播放 V3 翻窗，落地后沿导航网格持续追击玩家，靠近且无遮挡时近战。旧白盒另有一只室内测试僵尸，既有单只入侵用例在 PIE 副本中隔离了该实例。
 - 默认生命 `100`、枪械基础伤害 `20`，命中 `head` 骨骼按 `2.0` 倍结算。非致死爆头保头，本次爆头致死才进入头部肢解。头与四肢接入 WWG，断任一侧腿切换爬行。
 - 用户已创建 `AN_ZombieBoardImpact`、替换拆板蒙太奇通知，并反馈已设为 `Branching Point`、自行完成 PIE 验证。旧 `AnimNotify_ZombieBoardImpact.h/.cpp` 已删除。此迁移记录为用户手动验证，具体中断与恢复用例范围尚未单独确认。
-- 当前 `Config/DefaultEngine.ini` 的 `GameDefaultMap` 与 `EditorStartupMap` 均指向 `L_ZombieTest_Whitebox`，GameMode 为 `BP_FPSGameMode`。此前默认启动 WWG 示例图的记录已过时。
+- 当前 `Config/DefaultEngine.ini` 的 `GameDefaultMap` 与 `EditorStartupMap` 均指向 `L_ServiceDepot_Whitebox`，GameMode 为 `BP_FPSGameMode`。
 
 ## 关键修改与恢复入口
 
-### 玩家泛血 UI（用户反馈已完成）
+### 玩家受击表现（蓝图已完成）
 
-已新增 `UBloodUI`，绑定 `Blood` 和 `BloodFade`，有效受击时停止旧淡出、设不透明度为 `0.4`，用同一个单次定时器从最后一次受击重新等待 `ToRecoverTime`（默认 `1.5 s`，控件类默认值可编辑），到期调用蓝图事件 `BloodFadeAnim`。`ToRecoverTime <= 0` 立即调用淡出事件，控件销毁时清理计时器与动画。
+`AMyCharacter` 完成实际扣血后调用 `OnPlayerHit(ActualDamage)`，并在 BeginPlay/EndPlay 管理本地泛血控件。`BP_MyCharacter` 检查本地控制后用 Sequence 分出两条执行线。泛血分支检查控件引用并传入角色的 `HealDelay`，从最后一次受击重置恢复计时。抖动分支通过 `TryPlayHitShake` 启动，有效实例锁住 `bHitShakePlaying`，`TL_HitShake` 读取自身播放位置控制强度，`FinishHitShake` 停止实例、清引用和解锁。结束后需等下一击才再启动。
 
-`AMyCharacter` 已新增可配置 `BloodUIClass` 与运行时实例，按本地玩家创建/移除，实际扣血大于 `0` 后通知控件。既有玩家血量、死亡逻辑与工作树改动保留。按已确认方案，所有实际有效扣血共用该反馈，当前覆盖僵尸近战；本次未加入镜头抖动和音效。
+`BP_PlayerHitCameraShake` 的 Perlin 阶段由蓝图统一控制，根模式的 Duration、Blend In、Blend Out 均设为 `0`。角色默认值为强度 `5`、时长 `0.35 s`、淡入 `0.05 s`、淡出 `0.15 s`，播放空间 `CameraLocal`。原 C++ 泛血类已在上一阶段移除，`DefaultEngine.ini` 中保留旧类到 `UserWidget` 的兼容重定向。
 
-本轮未修改任何蓝图资产。MCP 确认现有 `Blood` 已勾选变量，`BloodFadeAnim` 自定义事件已接 `PlayAnimation(BloodFade)`，从头正向播放一次、倍率 `1`、`Restore State` 关闭。此前 DSL 空返回不能代表事件图为空，已通过节点及事件列表核对。
-
-用户本次反馈“泛血 UI 实现完成”，接续时按该完成状态处理。代理未另行复测最终蓝图或画面，用户具体专项用例范围未单独记录。接线和验收入口见 [玩家泛血 UI](modules/player-damage-ui.md)。
-
-用户保存关闭编辑器后，Win64 Development Editor 构建成功，日志 `Saved/Logs/PlayerBloodUIBuild.log`，结果为 `Succeeded`。新类、生成代码与角色编译、链接成功。未执行蓝图重设父类、编译或有渲染 PIE；连续受击计时、淡出中受击、零等待、生命周期及武器 UI 共存仍待接线后验证。原有僵尸验证范围不变。
-
-接入修正：用户重设父类后，`Get BloodFade` 报属性不对蓝图可见。C++ 已补充 `BlueprintReadOnly`，保留动画绑定；本次 Win64 Development Editor 构建成功，日志 `Saved/Logs/PlayerBloodUIVisibilityBuild.log`；UHT 生成属性的蓝图可见与只读标志核对通过。用户重开后编译 `UI_BloodUI` 的反馈待确认，未修改蓝图资产。
-
-### 当前接续目标：玩家受击镜头抖动（C++ 已完成，蓝图配置待修正及验收）
-
-`AMyCharacter::TakeDamage()` 已在实际扣血大于 `0` 后独立调用 `TryPlayHitCameraShake()`，不依赖泛血 UI 是否配置。函数仅对本地玩家播放；上一轮受击抖动仍 Active 且未 Finished 时直接跳过，淡出也包含在内，不重启、不叠加、不延长、不排队。完全结束后的下一次有效伤害才启动新一轮。
-
-角色新增 `Camera | HitReaction` 可编辑默认属性：`HitCameraShakeClass`、`HitCameraShakeScale`（默认 `1`）、`HitCameraShakePlaySpace`（默认 `CameraLocal`）、仅自定义空间可编辑的 `HitCameraShakeUserPlaySpaceRot`。具体表现由独立 Camera Shake 蓝图的 Perlin Pattern 配置。C++ 检查资产须有有限、固定、正时长，错误配置跳过并记警告。`Duration <= 0` 在标准 Pattern 中表示无限，不可用作禁用；禁用使用空类或整体强度 `0`。
-
-使用弱引用保留当前实例与启动它的 CameraManager，`EndPlay()` 仅停止该 Active 实例并清空引用。专用受击抖动类只通过本入口启动，避免其他系统复用同类实例产生归属歧义。未调用停止所有抖动，也未添加重复的时长计时器。
-
-用户已明确保留当前射击方向，`GetShotView()` 与本轮前副本比较一致。射线仍取相机组件位置与控制器加后坐力方向，受击抖动只影响最终画面。泛血仍每次有效受击刷新恢复计时。
-
-用户保存关闭编辑器后，Win64 Development Editor 构建成功，日志 `Saved/Logs/PlayerHitCameraShakeBuild.log`，结果 `Succeeded`。新增反射及配置、文档链接与修改范围检查通过。玩家与泛血蓝图哈希未变，本轮未编辑任何蓝图资产，未执行 PIE。
-
-**最新配置排查：** 用户已创建并配置抖动蓝图，但反馈没有抖动。MCP 只读确认角色已引用 `/Game/BluePrint/Effects/BP_PlayerHitCameraShake`、整体强度 `1`；Perlin 时长 `0.35 s` 及淡入淡出正常。当前 Rotation 总振幅乘数为 `0`、Location 总振幅乘数为 `0`、FOV 振幅为 `0`，导致全部输出归零。当前角色资产路径为 `/Game/BluePrint/Player/BP_MyCharacter`，后续按新路径查询。
-
-**用户下一步：** 将根 Pattern 的 `Rotation Amplitude Multiplier` 改为 `1`，保持频率总乘数 `1`，按需调整各旋转轴频率，编译保存后重新 PIE。位置与 FOV 可继续禁用。本轮未修改 C++ 或蓝图、未启动 PIE；修正后的视觉效果及连续受击仍待确认。详细配置和验收见 [玩家受击镜头抖动](modules/player-hit-camera-shake.md)。连续受击专项可临时使用 `2.5 s` 抖动覆盖约 `1 s` 的近战间隔。
+12 月 9 日将剩余接线补齐，编译 `BP_MyCharacter` 并保存该角色及抖动资产。维修站有渲染 PIE 以脚本派发伤害，验证零伤害无反馈、首击同时开始抖动且泛血为 `0.4`、约 `0.11 s` 和 `0.26 s` 重复受击继续扣血但实例、进度与当前强度没有重置。自然结束后清空引用且无补播，下一击重新启动，期间最终相机角度有可测变化。随后在抖动活跃期间退出 PIE。结果在 `Saved/VerifyHitShakePIE.json` 及 `Saved/Logs/Testing_Cpp_FPS_Demo.log` 的 `HIT_SHAKE_PIE_RESULT`。本轮没有人工评定强度手感，也没有专项验证抖动中开火回正或泛血淡出的完整等待时间。接线见 [玩家受击表现蓝图](modules/player-hit-feedback-blueprints.md)。
 
 ### 已有僵尸功能入口
 
@@ -61,7 +49,7 @@
 | [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [AWeaponBase.h](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h) | `AWeaponBase::FireTracing()` 使用真实射线结果派发 `ApplyPointDamage`，保留命中组件、骨名和方向。`ShotDamage` 为枪械基础伤害。 |
 | [BP_ZombieEnemy](../Content/Zombie/AI/BP_ZombieEnemy.uasset) | `OnZombieHit` 接 `ApplyDismemberment`，有效骨名与致死头部门禁通过后调用 WWG。配置模块化网格、局部阈值、受击和死亡表现。头部局部伤害下限 `5`，用于低血量致死断头。 |
 | [ABP_ZombieEnemy](../Content/Zombie/AI/ABP_ZombieEnemy.uasset) · [BS_ZombieCrawl](../Content/WWG_ZombieLite/Animations/BS_ZombieCrawl.uasset) | `IsCrawling` 由角色移动组件的蹲伏状态驱动，通过 `GroundSpeed` 混合爬行动画，动作继续经过 `DefaultSlot`。 |
-| [AN_ZombieBoardImpact](../Content/AnimNotify/AN_ZombieBoardImpact.uasset) · [AM_ZombiePack_BoardStrike](../Content/Zombie/Animation/Pack/AM_ZombiePack_BoardStrike.uasset) | 父类 `AnimNotify`。`Received Notify` 从 `Mesh Comp` 获取 Owner，转换为 `ZombieCharacter`，调用 C++ 结算并传入 `Animation`。通知位于蒙太奇 `0.50 s`，播放倍率 `1.75×`。 |
+| [AN_ZombieBoardImpact](../Content/BluePrint/AnimNotify/AN_ZombieBoardImpact.uasset) · [AM_ZombiePack_BoardStrike](../Content/Zombie/Animation/Pack/AM_ZombiePack_BoardStrike.uasset) | 父类 `AnimNotify`。`Received Notify` 从 `Mesh Comp` 获取 Owner，转换为 `ZombieCharacter`，调用 C++ 结算并传入 `Animation`。通知位于蒙太奇 `0.50 s`，播放倍率 `1.75×`。 |
 | [AC_dismemberment](../Content/WWG_ZombieLite/Blueprints/AC_dismemberment.uasset) | WWG 的 `Fn_OwnerDamaged` 接收局部伤害、完整命中结果和组件数组，管理部位阈值、替换网格及断约束。接入规则见架构和指南。 |
 | [ZombieAIController.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [ZombieStateTreeTasks.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp) · [ST_Zombie](../Content/Zombie/AI/ST_Zombie.uasset) | 窗口选择、导航、感知与 StateTree 任务。拆板及翻窗退出任务负责清理，室内追击与近战入口集中于此。 |
 | [ZombieEntryWindow.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [白盒地图](../Content/Maps/ZombieTest/L_ZombieTest_Whitebox.umap) · [V3 蒙太奇](../Content/Zombie/Animation/AM_Zombie_WindowVault_V3.uasset) | 窗口占用、木板碰撞与显示、落点和翻越。手动验证可从出生处经 `SERVICE` 门到南侧木板窗。 |
@@ -98,11 +86,11 @@
 - 早期翻窗后滑步定位到混合空间采样和网格插值；重建采样并关闭对应插值后摆幅恢复。玩家贴窗卡住定位到默认落点被胶囊占用，现可选择侧边落点。
 - 脚本曾取到额外室内僵尸，或在组件属性修改导致重建后持有旧引用。测试按 `Zombie_Whitebox` 标签选取并重新获取实例引用。接口与编辑器排错经验见指南。
 
-后续目标尚待用户选择，可从以下入口继续。
+当前接续目标为僵尸回合刷新。其他后续工作见下列入口。
 
 1. **近战命中时序。** `TryMeleeAttack()` 目前起手扣血，后续可设计为挥击命中通知结算。若实施，覆盖命中前中断、离开范围、遮挡和一次挥击只结算一次。
-2. **玩法与动作适配。** 波次、修板、多个存活僵尸争窗，以及断腿后的拆板、翻窗和近战动作适配待实现或专项验证。侧边落点当前针对本地玩家 0，入口为窗口占用、选窗与 `FindVaultLanding()`。
+2. **玩法与动作适配。** 修板、多个存活僵尸争窗，以及断腿后的拆板、翻窗和近战动作适配待实现或专项验证。争窗纳入回合刷新验收。侧边落点当前针对本地玩家 0，入口为窗口占用、选窗与 `FindVaultLanding()`。
 3. **验证边界。** 多人和打包待验证。此前加载 `Sk_Zombie_Skeleton` 有缺少 `/Engine/EngineMeshes/Humanoid` 的警告，打包前核实依赖。蓝图通知迁移后的中断与恢复专项范围待用户反馈或后续相关任务覆盖。
 4. **前阶段武器事项。** 武器 UI 的 `30 / 210 → 29 / 210 → 30 / 209` 完整链路、缺纹理、无武器和切枪等仍待当前版本专项验收。换弹的连发停止、重复或过期通知校验待接入，详见 [武器 UI 架构](architecture.md#武器-ui) 和 [换弹设计与验收](adr/0001-reload-ammo-timing.md)。此前开火直连与后坐力回正证据在 `FireDispatchPIE.log`、`FireDispatchFocusedPIE.log`，其适用范围为当时版本。
 
-本次交接整理执行文档差异、链接、源码入口和既有日志核对。运行验证沿用上述记录。
+本次回合刷新验证见本页首节。既有系统的验证保留各自版本和证据记录。

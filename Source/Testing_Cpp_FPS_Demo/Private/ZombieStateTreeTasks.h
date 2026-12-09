@@ -21,6 +21,7 @@ struct FZombieWindowHasBoardsCondition : public FStateTreeAIConditionBase
 	virtual bool TestCondition(FStateTreeExecutionContext& Context) const override;
 };
 
+// 逐块拆板，最后一次挥击结束后完成。
 USTRUCT(meta = (DisplayName = "Break Window Boards", Category = "Zombie"))
 struct FZombieBreakBoardsTask : public FStateTreeAIActionTaskBase
 {
@@ -75,6 +76,7 @@ struct FZombieWaitWindowData
 	float Elapsed = 0.0f;
 };
 
+// 等待后清空排除记录，允许重新选窗。
 USTRUCT(meta = (DisplayName = "Wait for Window", Category = "Zombie"))
 struct FZombieWaitWindowTask : public FStateTreeAITaskBase
 {
@@ -86,6 +88,7 @@ struct FZombieWaitWindowTask : public FStateTreeAITaskBase
 	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, float DeltaTime) const override;
 };
 
+// 推进翻窗动作，退出任务时释放窗口。
 USTRUCT(meta = (DisplayName = "Vault Window", Category = "Zombie"))
 struct FZombieVaultWindowTask : public FStateTreeAIActionTaskBase
 {

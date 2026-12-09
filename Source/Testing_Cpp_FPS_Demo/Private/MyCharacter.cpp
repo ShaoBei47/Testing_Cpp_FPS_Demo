@@ -1,6 +1,5 @@
 #include "MyCharacter.h"
 #include "AWeaponBase.h"
-#include "BloodUI.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
@@ -9,7 +8,6 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraComponent.h"
-#include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/DamageEvents.h"
@@ -66,7 +64,7 @@ void AMyCharacter::BeginPlay()
 
     if (APlayerController* PC = Cast<APlayerController>(Controller); PC && PC->IsLocalPlayerController() && BloodUIClass)
     {
-        BloodUI = CreateWidget<UBloodUI>(PC, BloodUIClass);
+        BloodUI = CreateWidget<UUserWidget>(PC, BloodUIClass);
         if (BloodUI)
         {
             BloodUI->AddToPlayerScreen();
@@ -82,19 +80,10 @@ void AMyCharacter::BeginPlay()
 
 void AMyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    if (APlayerCameraManager* CameraManager = HitCameraShakeManager.Get())
-    {
-        if (UCameraShakeBase* Shake = ActiveHitCameraShake.Get(); Shake && Shake->IsActive())
-        {
-            CameraManager->StopCameraShake(Shake, true);
-        }
-    }
-    ActiveHitCameraShake.Reset();
-    HitCameraShakeManager.Reset();
-
     if (BloodUI)
     {
         BloodUI->RemoveFromParent();
+        BloodUI = nullptr;
     }
 
     if (WeaponUI)
@@ -221,6 +210,8 @@ void AMyCharacter::MoveCompleted(const FInputActionValue& Value)
 //换弹
 void AMyCharacter::Reload()
 {
+	bIsAiming = false;
+
     CurrentWeapon->WeaponReload();
 }
 
@@ -279,8 +270,13 @@ void AMyCharacter::SpawnWeapon()
 // 检查角色能否开火，再让当前武器开火。
 void AMyCharacter::StartFire(const FInputActionValue& Value)
 {
-    if (!bIsFiring && !bIsDead && CurrentState != ECharacterState::Run && CurrentWeapon->CanFire())
+    if (!bIsFiring && !bIsDead && CurrentWeapon->CanFire())
     {
+		if (CurrentState == ECharacterState::Run)
+		{
+			bIsRunning = false;
+		}
+
         bIsFiring = true;
         CurrentWeapon->StartWeaponFire();
     }
@@ -326,18 +322,15 @@ float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
     {
         CurrentHealth = 0.f;
         bIsDead = true;
+        OnPlayerDeath.Broadcast();
 
         //TODO:执行死亡逻辑Die()
     }
 
-    if (ActualDamage > 0.0f && BloodUI)
-    {
-        BloodUI->ShowBlood();
-    }
 
     if (ActualDamage > 0.0f)
     {
-        TryPlayHitCameraShake();
+        OnPlayerHit(ActualDamage);
     }
 
     return ActualDamage;
@@ -347,6 +340,11 @@ float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 // 切换瞄准开关，由每帧更新应用瞄准状态和视场角。
 void AMyCharacter::ToggleAim(const FInputActionValue& Value)
 {
+	if (!CurrentWeapon || CurrentWeapon->GetCurrentWeaponState() == EWeaponState::Reload)
+	{
+		return;
+	}
+
     bIsAiming = !bIsAiming;
 }
 
@@ -355,38 +353,6 @@ void AMyCharacter::ToggleAim(const FInputActionValue& Value)
 void AMyCharacter::ToggleRun(const FInputActionValue& Value)
 {
     bIsRunning = !bIsRunning;
-}
-
-void AMyCharacter::TryPlayHitCameraShake()
-{
-    if (!HitCameraShakeClass || HitCameraShakeScale <= 0.0f)
-    {
-        return;
-    }
-
-    // 淡出也属于本轮播放，期间的受击不重启、不叠加，也不排队。
-    if (const UCameraShakeBase* Shake = ActiveHitCameraShake.Get(); Shake && Shake->IsActive() && !Shake->IsFinished())
-    {
-        return;
-    }
-
-    APlayerController* PC = Cast<APlayerController>(Controller);
-    if (!PC || !PC->IsLocalPlayerController() || !PC->PlayerCameraManager)
-    {
-        return;
-    }
-
-    FCameraShakeInfo ShakeInfo;
-    GetDefault<UCameraShakeBase>(HitCameraShakeClass)->GetShakeInfo(ShakeInfo);
-    if (!ShakeInfo.Duration.IsFixed() || !FMath::IsFinite(ShakeInfo.Duration.Get()) || ShakeInfo.Duration.Get() <= 0.0f)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Hit camera shake requires a positive fixed duration: %s"), *GetNameSafe(HitCameraShakeClass.Get()));
-        return;
-    }
-
-    HitCameraShakeManager = PC->PlayerCameraManager;
-    ActiveHitCameraShake = PC->PlayerCameraManager->StartCameraShake(
-        HitCameraShakeClass, HitCameraShakeScale, HitCameraShakePlaySpace, HitCameraShakeUserPlaySpaceRot);
 }
 
 //更新FOV

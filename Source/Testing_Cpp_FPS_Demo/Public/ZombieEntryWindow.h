@@ -15,6 +15,7 @@ class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor
 public:
 	AZombieEntryWindow();
 
+	// 根据木板状态返回拆板站位或空窗接近点。
 	FVector GetApproachPoint() const;
 	FVector GetVaultStart() const;
 	FVector GetInsideLanding() const;
@@ -50,5 +51,6 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Window", meta = (ClampMin = "0"))
 	float VaultLift = 80.0f;
 
+	// 当前持有窗口使用权的僵尸。
 	TWeakObjectPtr<AZombieCharacter> User;
 };

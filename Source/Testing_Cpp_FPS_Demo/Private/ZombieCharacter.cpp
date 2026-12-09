@@ -79,6 +79,7 @@ bool AZombieCharacter::BeginWindowVault(const AZombieEntryWindow& Window)
 	return true;
 }
 
+// 启动拆板挥击，由动画通知结算木板。
 bool AZombieCharacter::BreakWindowBoard(AZombieEntryWindow& Window)
 {
 	if (IsWindowBoardStrikeActive() || !Window.HasBoards())
@@ -174,6 +175,7 @@ void AZombieCharacter::Die()
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
+// 默认落点仅被玩家挡住时，尝试两侧落点。
 TOptional<FVector> AZombieCharacter::FindVaultLanding(const AZombieEntryWindow& Window) const
 {
 	const FVector Point = Window.GetInsideLanding();
@@ -247,6 +249,11 @@ void AZombieCharacter::SetChasing(bool bChasing)
 	}
 }
 
+void AZombieCharacter::SetSpawnHealth(float Health)
+{
+	MaxHealth = Health;
+}
+
 float AZombieCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	if (bIsDead || !(DamageAmount > 0.0f) || !ShouldTakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser))
@@ -276,6 +283,7 @@ float AZombieCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Damag
 	if (bKilled)
 	{
 		OnZombieDied();
+		OnZombieDeath.Broadcast(*this);
 	}
 	return AppliedDamage;
 }

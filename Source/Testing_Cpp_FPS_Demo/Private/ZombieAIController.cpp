@@ -63,6 +63,7 @@ AZombieCharacter* AZombieAIController::GetZombie() const
 	return Cast<AZombieCharacter>(GetPawn());
 }
 
+// 入室后持续追踪玩家，入室前使用视野内的目标。
 AMyCharacter* AZombieAIController::GetPursuitTarget() const
 {
 	if (const AZombieCharacter* Zombie = GetZombie(); Zombie && Zombie->bEnteredPlayableArea)
@@ -115,6 +116,7 @@ void AZombieAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus S
 	}
 }
 
+// 从未排除的窗口中选择完整导航路径最短的一扇。
 bool AZombieAIController::SelectWindow()
 {
 	const AZombieCharacter* Zombie = GetZombie();

@@ -46,9 +46,11 @@ private:
 
 	TWeakObjectPtr<AMyCharacter> TargetPlayer;
 	FVector LastSeenLocation = FVector::ZeroVector;
+	// 丢失视野后的搜索截止时间。
 	float SearchUntil = 0.0f;
 	bool bTargetVisible = false;
 
 	TWeakObjectPtr<AZombieEntryWindow> SelectedWindow;
+	// 本轮选窗已失败的候选窗口。
 	TSet<TWeakObjectPtr<AZombieEntryWindow>> RejectedWindows;
 };

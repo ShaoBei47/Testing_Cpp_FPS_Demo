@@ -6,8 +6,9 @@
 
 | 系统 | 职责 | 入口 |
 | --- | --- | --- |
-| 游戏启动 | 游戏默认地图和编辑器启动地图均为僵尸模式白盒测试关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ZombieTest_Whitebox](../Content/Maps/ZombieTest/L_ZombieTest_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
-| 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。五扇木板窗各对应一只预置室外僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) |
+| 游戏启动 | 游戏默认地图和编辑器启动地图均为维修站白盒关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
+| 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。回合管理器在五个室外点轮转生成僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [僵尸回合](modules/zombie-rounds.md) |
+| 僵尸回合 | 关卡管理器控制准备期、刷怪间隔、在场上限和清场推进。玩家死亡立即取消回合调度。 | [ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) |
 | 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
 | 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
 | 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |
@@ -20,7 +21,7 @@
 ## 僵尸 StateTree
 
 - `AZombieAIController::OnPossess()` 启动 `ST_Zombie`。窗外分支依次选窗、接近、取得使用权，按木板数量进入拆板或翻窗。选窗和接近共用 `AZombieEntryWindow::GetApproachPoint()`，带板时返回 `OutsideBoardStrike`，空窗时返回 `OutsideApproach`。Controller 比较完整导航路径的长度。当前候选都失败时等待一秒再试。 [Controller](../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [StateTree](../Content/Zombie/AI/ST_Zombie.uasset) · [任务与条件](../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
-- 窗口负责单个使用者、木板引用及其碰撞和可见性。`FZombieBreakBoardsTask` 驱动角色逐次播放拆板蒙太奇。`CommitWindowBoardStrike(Animation)` 为蓝图可调用的 C++ 结算入口，角色校验当前蒙太奇并消耗本次挥击的结算机会，窗口复核使用权后移除一块板。`AN_ZombieBoardImpact` 蓝图通知传入来源 `Animation` 调用该入口，蒙太奇通知使用 `Branching Point`。最后一挥播放完且板数归零，任务才成功。拆板副本保留前探姿势，胶囊由角色移动控制。 [窗口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [角色声明](../Source/Testing_Cpp_FPS_Demo/Public/ZombieCharacter.h) · [拆板蓝图通知](../Content/AnimNotify/AN_ZombieBoardImpact.uasset) · [拆板蒙太奇](../Content/Zombie/Animation/Pack/AM_ZombiePack_BoardStrike.uasset)
+- 窗口负责单个使用者、木板引用及其碰撞和可见性。`FZombieBreakBoardsTask` 驱动角色逐次播放拆板蒙太奇。`CommitWindowBoardStrike(Animation)` 为蓝图可调用的 C++ 结算入口，角色校验当前蒙太奇并消耗本次挥击的结算机会，窗口复核使用权后移除一块板。`AN_ZombieBoardImpact` 蓝图通知传入来源 `Animation` 调用该入口，蒙太奇通知使用 `Branching Point`。最后一挥播放完且板数归零，任务才成功。拆板副本保留前探姿势，胶囊由角色移动控制。 [窗口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [角色声明](../Source/Testing_Cpp_FPS_Demo/Public/ZombieCharacter.h) · [拆板蓝图通知](../Content/BluePrint/AnimNotify/AN_ZombieBoardImpact.uasset) · [拆板蒙太奇](../Content/Zombie/Animation/Pack/AM_ZombiePack_BoardStrike.uasset)
 - `AZombieCharacter` 校验落点的导航和胶囊空间，再采样 V3 的根骨水平进度，沿带抬升的扫掠轨迹移动胶囊。默认落点仅被本地玩家 0 占用时尝试两侧落点，翻越后段横移。胶囊的翻越扫掠临时忽略该玩家，保留场景碰撞，落地前再次检查占用。成功落地后置位 `bEnteredPlayableArea` 并恢复行走，中断时退回窗外、恢复网格偏移并释放窗口。 [角色源码](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
 - 翻窗落地置位 `bEnteredPlayableArea` 后，`GetPursuitTarget()` 直接取本地玩家 0 当前控制的角色。室内 StateTree 沿 NavMesh 跟踪移动目标，玩家绕过墙角后仍持续追击。进入近战前由 `CanMelee()` 检查距离和遮挡，出手时 `TryMeleeAttack()` 再校验并应用冷却。白盒默认攻击中心距 `120 cm`，冷却 `1 s`，伤害 `10`。 [追击目标](../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [状态树任务](../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp) · [近战入口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
 - `BP_ZombieEnemy` 的类默认值配置 StateTree、动画蓝图和拆板、翻窗、近战蒙太奇。近战播放与停止事件在敌人蓝图实现。`ABP_ZombieEnemy` 更新平面速度 `GroundSpeed`，通过 `BS_ZombiePackLocomotion` 在 `0`、`200`、`350 cm/s` 的待机、走路和跑步样本间直接插值。动画包动作从 Manny 重定向到现有 `Sk_Zombie_Skeleton`。动画蓝图使用 `Ignore Root Motion`，C++ 维护导航、胶囊轨迹、窗口使用权和伤害规则。 [敌人蓝图](../Content/Zombie/AI/BP_ZombieEnemy.uasset) · [动画蓝图](../Content/Zombie/AI/ABP_ZombieEnemy.uasset) · [混合空间](../Content/Zombie/Animation/Pack/BS_ZombiePackLocomotion.uasset)
@@ -37,13 +38,13 @@
 - `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/Weapon/VIRTUS/BP_VIRTUS.uasset)
 - `UI_WeaponUI::Construct` 从拥有者 Pawn 的 `CurrentWeapon` 取初始引用。`SetWeapon()` 解除旧武器的订阅，将 `RefreshAmmo` 绑定到新武器的 `OnAmmoChanged`，并立即刷新显示。武器无效时折叠控件，武器有效但缺少纹理时只折叠图标。将来接入切枪与丢弃时，装备入口应先停止旧枪连发，再更新 `CurrentWeapon`，把新武器或空引用交给 `SetWeapon()`。 [Widget 蓝图](../Content/UI/UI_WeaponUI.uasset)
 
-## 玩家受伤 UI
+## 玩家受伤反馈
 
-- `AMyCharacter` 为本地玩家从 `BloodUIClass` 创建独立泛血控件，并在 `EndPlay()` 移除；`TakeDamage()` 实际扣血大于 `0` 后调用 `UBloodUI::ShowBlood()`。控件绑定 `Blood` 和 `BloodFade`，停止旧淡出后将 `Blood` 渲染不透明度设为 `0.4`，重置单次定时器，从最后一次受击等待 `ToRecoverTime`（默认 `1.5 s`，在控件类默认值中编辑）后调用蓝图事件 `BloodFadeAnim`。非正等待时间立即淡出，销毁时清理计时器和动画。用户尚需重设 `UI_BloodUI` 父类、迁移已有同名自定义事件并配置角色控件类，蓝图与运行表现待验证。接线和验收见 [玩家泛血 UI](modules/player-damage-ui.md)。
+- `AMyCharacter::TakeDamage()` 保留整体伤害、血量与死亡结算，并在实际扣血大于 `0` 后调用 `OnPlayerHit(ActualDamage)` 蓝图事件。角色 C++ 使用通用 `UUserWidget` 为本地玩家创建、持有并移除泛血 UI，`BloodUIClass` 可配置、`BloodUI` 为蓝图只读引用；`BP_MyCharacter` 响应受击事件，Cast 到具体控件后传入角色的 `HealDelay`；`UI_BloodUI` 蓝图负责 `Blood=0.4`、从最后一次受击重置的单次计时器及淡出动画。
+- 受击抖动的配置、播放门禁与生命周期完全在玩家蓝图中，由 Timeline 控制持续时间和强度包络，结束时明确停止实例再解锁；连续受击不重启、不叠加、不排队，泛血仍独立刷新。射击方向和后坐力实现保持不变。
+- 原生 `UBloodUI`、原生泛血表现计时和绑定、原生抖动配置/实例/播放函数已删除。通用 UI 生命周期保留在角色 C++ 中。旧泛血原生父类由配置重定向至 `UserWidget`，两种受击表现均已接入。接线和验证范围见 [玩家受击表现蓝图迁移](modules/player-hit-feedback-blueprints.md)。
 
 ## 射线命中与表现
-
-受击镜头抖动由 `AMyCharacter::TakeDamage()` 在实际扣血大于 `0` 后独立调用 `TryPlayHitCameraShake()`，通过本地 CameraManager 播放。C++ 按实例 Active/Finished 状态跳过连续请求，包含淡出，不重启、不叠加、不排队；EndPlay 只清理本角色的受击实例。角色默认值配置抖动类、整体强度与空间，独立 Camera Shake 蓝图配置全部表现参数，资产必须为固定正时长。`GetShotView()` 保持不变，射击方向仍为控制器加后坐力，抖动只影响画面。C++ 已构建通过，用户蓝图配置及 PIE 待完成，详见 [玩家受击镜头抖动](modules/player-hit-camera-shake.md)。
 
 - `AMyCharacter::SpawnWeapon()` 将角色设为武器的 `Owner`。`GetShotView()` 统一提供第一人称相机的世界位置和射线方向。有控制器时，方向由控制器朝向与后坐力偏移合成，并应用可用的相机俯仰限制。无控制器时使用相机的前向向量。 [MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [MyCharacter.h](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h)
 - 首发和连发经同一个 `AWeaponBase::FireOneShot()`。有弹时依次播放开火表现、生成弹壳、施加本发后坐力、执行 `FireTracing()`、调用 `PlayImpactEffects(HitResult)`，最后扣除一发。`FireTracing()` 用相机视线对 `ECC_Visibility` 做单条射线检测，忽略射手和当前武器并返回物理材质。命中后用同一份 `HitResult` 派发一次 `ApplyPointDamage`，保留命中组件、骨名和入射方向。默认枪械伤害为 `20`。 [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [AWeaponBase.h](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h)

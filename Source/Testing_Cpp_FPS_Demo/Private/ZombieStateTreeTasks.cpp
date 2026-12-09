@@ -75,6 +75,7 @@ EStateTreeRunStatus FZombieApproachWindowTask::EnterState(FStateTreeExecutionCon
 	return FStateTreeMoveToTask::EnterState(Context, Transition);
 }
 
+// 申请使用窗口，空窗还需确认可以落地。
 EStateTreeRunStatus FZombieCheckWindowTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
 	AZombieAIController* Controller = GetZombieController(Context);

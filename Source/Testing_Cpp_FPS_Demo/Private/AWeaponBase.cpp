@@ -70,6 +70,16 @@ bool AWeaponBase::CanFire()
     return CurrentAmmo > 0 && !GetWorldTimerManager().IsTimerActive(FireTimerHandle) && CurrentState == EWeaponState::Idle;
 }
 
+void AWeaponBase::EnsureAmmoAtLeast(int32 MinimumAmmo)
+{
+    const int32 MinimumReserve = MinimumAmmo - CurrentAmmo;
+    if (TotalAmmo < MinimumReserve)
+    {
+        TotalAmmo = MinimumReserve;
+        OnAmmoChanged.Broadcast();
+    }
+}
+
 void AWeaponBase::FireOneShot()
 {
     if (CurrentAmmo <= 0)

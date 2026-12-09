@@ -116,6 +116,8 @@ public:
 
 	//返回当前弹药数量
 	int GetCurrentAmmo() const { return CurrentAmmo; };
+	// 总弹量不足时将差额补进备弹。
+	void EnsureAmmoAtLeast(int32 MinimumAmmo);
 
 	//开火
 	void StartWeaponFire();
@@ -126,6 +128,9 @@ public:
 
 	//一次开火
 	void FireOneShot();
+
+	//返回武器状态，供其他类访问
+	EWeaponState GetCurrentWeaponState() const { return CurrentState; }
 
 	//产生后坐力
 	UFUNCTION(Category = "Weapon|Recoil")

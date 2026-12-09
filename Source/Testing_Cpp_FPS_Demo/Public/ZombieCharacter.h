@@ -4,11 +4,14 @@
 #include "GameFramework/Character.h"
 #include "ZombieCharacter.generated.h"
 
+class AZombieCharacter;
 class AZombieEntryWindow;
 class UAnimMontage;
 class UAnimSequenceBase;
 class UStateTree;
 struct FDamageEvent;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FZombieDeath, AZombieCharacter&);
 
 enum class EZombieVaultResult : uint8
 {
@@ -35,13 +38,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Zombie|Vault")
 	void CommitWindowBoardStrike(const UAnimSequenceBase* Animation);
 	UStateTree* GetZombieStateTree() const { return ZombieStateTree; }
+	bool IsDead() const { return bIsDead; }
 	bool IsWindowBoardStrikeActive() const { return BoardStrikeWindow.IsValid(); }
 	void SetChasing(bool bChasing);
+	// 在生成完成前设置本回合生命上限。
+	void SetSpawnHealth(float Health);
 	UFUNCTION(BlueprintImplementableEvent, Category = "Zombie|Animation")
 	void StopMeleeAnimation();
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	void TryMeleeAttack(APawn& Target);
 	EZombieVaultResult UpdateWindowVault(float DeltaTime);
+	// 死亡蓝图事件调用后广播，供回合记账。
+	FZombieDeath OnZombieDeath;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Zombie")
 	bool bEnteredPlayableArea = false;
