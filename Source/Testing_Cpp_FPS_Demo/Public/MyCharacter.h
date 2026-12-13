@@ -5,6 +5,7 @@
 #include "GameFramework/Character.h"
 #include "MyCharacter.generated.h"
 
+class AAmmoSupplyPoint;
 class AWeaponBase;
 class UPlayerEconomyComponent;
 class USpringArmComponent;
@@ -162,6 +163,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> ReloadAction;
 
+	UPROPERTY()
+	TObjectPtr<UInputAction> InteractAction;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Input|Look")
 	float MouseSensitivity = 1.0f;
 
@@ -240,8 +244,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> WeaponUI;
 
+	AAmmoSupplyPoint* FindInteractionTarget() const;
+
 	// 合成实际可见的视角，供记录基准、停火结算和画面更新共用。
 	FRotator GetRecoilViewRotation(const FRotator& ControlRotation) const;
+
+	void Interact();
 
 	// 停火后只算一次垂直回正量，同时保留停火时的水平朝向。
 	void SettleRecoilRecovery();

@@ -75,7 +75,7 @@ bool AZombieRoundManager::HasValidConfiguration() const
 	{
 		if (Round.ZombieCount < 1 || Round.MaxAlive < 1 || Round.MaxAlive > Round.ZombieCount
 			|| !FMath::IsFinite(Round.SpawnInterval) || Round.SpawnInterval < 0.05f
-			|| !FMath::IsFinite(Round.ZombieHealth) || Round.ZombieHealth < 1.0f || Round.MinimumAmmo < 0)
+			|| !FMath::IsFinite(Round.ZombieHealth) || Round.ZombieHealth < 1.0f)
 		{
 			return false;
 		}
@@ -126,18 +126,7 @@ void AZombieRoundManager::UpdateRound()
 	const FZombieRoundConfig& Round = Rounds[RoundNumber - 1];
 	if (RoundState == EZombieRoundState::Preparing)
 	{
-		AWeaponBase* Weapon = Player->GetCurrentWeapon();
-		if (!IsValid(Weapon))
-		{
-			StopWithError(TEXT("Round started without an equipped weapon"));
-			return;
-		}
 		SetRoundState(EZombieRoundState::Spawning);
-		Weapon->EnsureAmmoAtLeast(Round.MinimumAmmo);
-		if (RoundState == EZombieRoundState::Lost)
-		{
-			return;
-		}
 	}
 
 	if (PendingCount == 0)

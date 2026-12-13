@@ -36,6 +36,8 @@ AWeaponBase::AWeaponBase()
 
 void AWeaponBase::BeginPlay()
 {
+	TotalAmmo = FMath::Max(0, TotalAmmo);
+	MaxReserveAmmo = FMath::Max(MaxReserveAmmo, TotalAmmo);
 	Super::BeginPlay();
 }
 
@@ -70,14 +72,19 @@ bool AWeaponBase::CanFire()
     return CurrentAmmo > 0 && !GetWorldTimerManager().IsTimerActive(FireTimerHandle) && CurrentState == EWeaponState::Idle;
 }
 
-void AWeaponBase::EnsureAmmoAtLeast(int32 MinimumAmmo)
+int32 AWeaponBase::GetSupplyAmount(int32 PackSize) const
 {
-    const int32 MinimumReserve = MinimumAmmo - CurrentAmmo;
-    if (TotalAmmo < MinimumReserve)
+    return FMath::Min(PackSize, MaxReserveAmmo - TotalAmmo);
+}
+
+bool AWeaponBase::AddReserveAmmo(int32 Amount)
+{
+    if (Amount <= 0 || Amount > MaxReserveAmmo - TotalAmmo)
     {
-        TotalAmmo = MinimumReserve;
-        OnAmmoChanged.Broadcast();
+        return false;
     }
+    TotalAmmo += Amount;
+    return true;
 }
 
 void AWeaponBase::FireOneShot()

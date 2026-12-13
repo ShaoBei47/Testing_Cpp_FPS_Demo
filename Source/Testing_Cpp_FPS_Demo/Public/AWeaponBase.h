@@ -81,6 +81,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ammo")
 	int TotalAmmo = 210;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0"))
+	int32 MaxReserveAmmo = 300;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ammo")
 	int CurrentAmmo = MagSize;
 
@@ -116,8 +119,10 @@ public:
 
 	//返回当前弹药数量
 	int GetCurrentAmmo() const { return CurrentAmmo; };
-	// 总弹量不足时将差额补进备弹。
-	void EnsureAmmoAtLeast(int32 MinimumAmmo);
+
+	int32 GetSupplyAmount(int32 PackSize) const;
+	// 由经济组件在扣款后统一通知 HUD。
+	bool AddReserveAmmo(int32 Amount);
 
 	//开火
 	void StartWeaponFire();

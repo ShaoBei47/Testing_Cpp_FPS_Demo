@@ -1,5 +1,8 @@
 #include "MyCharacter.h"
+#include "AmmoSupplyPoint.h"
 #include "AWeaponBase.h"
+#include "InputAction.h"
+#include "UObject/ConstructorHelpers.h"
 #include "PlayerEconomyComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -18,6 +21,8 @@ AMyCharacter::AMyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	Economy = CreateDefaultSubobject<UPlayerEconomyComponent>("Economy");
+	static ConstructorHelpers::FObjectFinder<UInputAction> InteractInput(TEXT("/Game/Input/IA_Interact.IA_Interact"));
+	InteractAction = InteractInput.Object;
 
     ArmMesh = CreateDefaultSubobject<USkeletalMeshComponent>("ArmMesh");
     ArmMesh->SetupAttachment(GetCapsuleComponent());
@@ -117,6 +122,11 @@ void AMyCharacter::Tick(float DeltaTime)
     UpdatePlayerState();
     UpdateMoveSpeed();
     UpdateCameraFOV(DeltaTime);
+
+    if (Economy->IsMatchInitialized() && !IsDead())
+    {
+        Economy->UpdatePrompt(FindInteractionTarget());
+    }
 }
 
 // 把增强输入动作绑定到角色的回调。
@@ -136,6 +146,7 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AMyCharacter::StopFire);
     EIC->BindAction(FireAction, ETriggerEvent::Canceled, this, &AMyCharacter::StopFire);
     EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AMyCharacter::Reload);
+    EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &AMyCharacter::Interact);
 }
 
 //应用后坐力
@@ -186,6 +197,29 @@ void AMyCharacter::Die()
 	PlayDeathEffect();
 }
 
+AAmmoSupplyPoint* AMyCharacter::FindInteractionTarget() const
+{
+    if (!InputEnabled() || !IsLocallyControlled() || !IsPlayerControlled())
+    {
+        return nullptr;
+    }
+    const FVector Start = Camera->GetComponentLocation();
+    const FVector End = Start + Camera->GetForwardVector() * 250.f;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(Interact), false, this);
+    Query.AddIgnoredActor(CurrentWeapon);
+    FHitResult Hit;
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_GameTraceChannel1, Query))
+    {
+        return nullptr;
+    }
+    // 交互体不挡开火射线，场景遮挡仍按可见性检查。
+    if (GetWorld()->LineTraceTestByChannel(Start, Hit.ImpactPoint, ECC_Visibility, Query))
+    {
+        return nullptr;
+    }
+    return Cast<AAmmoSupplyPoint>(Hit.GetActor());
+}
+
 void AMyCharacter::GetShotView(FVector& OutLocation, FVector& OutDirection)
 {
     OutLocation = Camera->GetComponentLocation();
@@ -222,6 +256,18 @@ void AMyCharacter::Heal()
 	{
 		GetWorldTimerManager().ClearTimer(HealTimerHandle);
 	}
+}
+
+void AMyCharacter::Interact()
+{
+    if (!Economy->IsMatchInitialized() || IsDead())
+    {
+        return;
+    }
+    if (AAmmoSupplyPoint* Point = FindInteractionTarget())
+    {
+        Economy->TryBuyAmmo(*Point);
+    }
 }
 
 // 将按当前状态缩放后的鼠标输入交给控制器。

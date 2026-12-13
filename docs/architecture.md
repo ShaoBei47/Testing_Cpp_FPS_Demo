@@ -9,7 +9,7 @@
 | 游戏启动 | 游戏默认地图和编辑器启动地图均为维修站白盒关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
 | 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。回合管理器在五个室外点轮转生成僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [僵尸回合](modules/zombie-rounds.md) |
 | 僵尸回合 | 关卡管理器控制准备期、刷怪间隔、在场上限和清场推进。玩家死亡立即取消回合调度。 | [ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) |
-| 本局余额 | 维修站回合管理器初始化玩家经济组件。登记僵尸的首次死亡按致死归属发奖，余额跨回合保留。死亡移除余额 HUD，重载重新初始化。 | [玩家经济](modules/player-economy.md) · [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) |
+| 本局余额与购弹 | 维修站回合管理器初始化玩家经济组件。登记僵尸的首次死亡按致死归属发奖，余额跨回合保留。角色复查 E 键交互目标，经济组件在武器交付备弹后扣整份费用。开波保留弹量，死亡移除经济 HUD，重载重新初始化。 | [玩家经济](modules/player-economy.md) · [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) |
 | 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
 | 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
 | 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |
@@ -37,7 +37,7 @@
 ## 武器 UI
 
 - `AMyCharacter::BeginPlay()` 先生成并挂接初始武器，再为已有的本地 `PlayerController` 从 `WeaponUIClass` 创建 `UUserWidget` 并调用 `AddToPlayerScreen()`。角色持有 Widget 实例，`EndPlay()` 调用 `RemoveFromParent()`。`BP_MyCharacter` 将类配置为 `UI_WeaponUI`。 [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [UMG 依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
-- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset)
+- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。购弹由经济组件在备弹和余额提交后广播同一弹量事件。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset)
 - `UI_WeaponUI::Construct` 从拥有者 Pawn 的 `CurrentWeapon` 取初始引用。`SetWeapon()` 解除旧武器的订阅，将 `RefreshAmmo` 绑定到新武器的 `OnAmmoChanged`，并立即刷新显示。武器无效时折叠控件，武器有效但缺少纹理时只折叠图标。将来接入切枪与丢弃时，装备入口应先停止旧枪连发，再更新 `CurrentWeapon`，把新武器或空引用交给 `SetWeapon()`。 [Widget 蓝图](../Content/UI/UI_WeaponUI.uasset)
 
 ## 玩家血量 UI

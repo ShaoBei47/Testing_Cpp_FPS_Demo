@@ -26,10 +26,6 @@ struct FZombieRoundConfig
 
 	UPROPERTY(EditAnywhere, Category = "Round", meta = (ClampMin = "1.0"))
 	float ZombieHealth = 100.0f;
-
-	// 开打时弹匣和备弹合计的最低值。
-	UPROPERTY(EditAnywhere, Category = "Round", meta = (ClampMin = "0"))
-	int32 MinimumAmmo = 0;
 };
 
 UENUM(BlueprintType)
