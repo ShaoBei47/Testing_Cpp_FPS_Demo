@@ -35,9 +35,11 @@ void UBalanceWidget::SetBalance(int64 Balance)
 
 void UBalanceWidget::SetPrompt(const FText& Text)
 {
-	if (!Prompt->GetText().EqualTo(Text))
+	const FText Message = Text.IsEmpty() ? FText::GetEmpty()
+		: FText::Format(NSLOCTEXT("Economy", "Interact", "[E] {0}"), Text);
+	if (!Prompt->GetText().EqualTo(Message))
 	{
-		Prompt->SetText(Text);
+		Prompt->SetText(Message);
 		Prompt->SetVisibility(Text.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 }

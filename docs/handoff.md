@@ -30,6 +30,7 @@ Issue 02「弹药补给点与付费购弹」已实现。Issue 01 的击杀与余
 | --- | --- |
 | 12 月 13 日 Issue 02 | `Saved/Logs/AmmoFinalBuild.txt` 构建成功。离屏有渲染 PIE 见 `Saved/Logs/AmmoFinal.log`。游戏内按键注入验证三阶段购弹、长按一次、越距、遮挡、背向、无武器、满备弹、差 1 拒绝、恰够成交与换弹时点。截图 `Saved/AmmoQuote.png` 和 `Saved/AmmoFull.png` 对照 120 → 0、30/292 → 30/300。 |
 | 12 月 13 日 Issue 02 零弹与重生 | 临时延长准备期，耗尽 240 发，以场景伤害清场，下一波仍为 0/0。死亡停交易、HUD 移除。后台广播 RebirthButton.OnClicked 恢复 100 和 30/210，未使用实体鼠标。旧图 E 无交易，开火和 R 换弹后为 30/209。全套用例见 `FULL_PASS`。为加载常规 DLL 并复核磁盘地图重启了后台编辑器。 |
+| 12 月 13 日 Issue 02 审查 | 集中按键标签，调整补给牌对比度和经济 HUD 位置。`Saved/Logs/AmmoReviewBuild.txt` 复编通过，审查后全套离屏有渲染 PIE 通过，见 `Saved/Logs/AmmoReview.log` 的 `FULL_PASS`。启动时有 13 条 `LogAutomationTest: Error: Condition failed`，早于项目脚本，Issue 01 的 `EconFinal.log` 同样有 13 条，原因未定位。 |
 | 12 月 13 日 Issue 01 构建和有渲染 PIE | Win64 Development Editor 成功，见 `Saved/Logs/EconFullBuild.txt`。维修站临时两轮分别 3、1 只，通过 UE Python 调用伤害入口。开局、非致死、异常移除补位均为 100，玩家击杀 150，重复伤害、清尸和场景致死仍为 150。首轮末杀在死亡禁用移动时提前销毁，销毁回调与后续死亡广播均为 3 击杀、200。第二轮从 200 到 250，第三轮玩家死亡后再杀仍为 250，余额 HUD 为 0。见 `EconClick.log` 的 `ECON_TEST`。旧图进入且无余额 HUD 见 `EconPIE.log` 的 `ECON_OLD_PASS`。 |
 | 12 月 13 日重生复测 | 首次脚本重载后引用旧世界报错，关闭时保存的短回合地图已备份至 `Saved/EconShortRoundsBackup.umap`，原图已按基线哈希恢复。改用新世界并核对正式十回合配置，`EconFinal.log` 两次 `LoadMap` 后均为第一轮、100、单份余额 HUD、20 HP，退出后 HUD 为 0。首次点击后按 Enter 激活，第二次输入来源未记录。 |
 | 12 月 13 日审查后 | 调整新增访问函数排序，提取 `CreateHUD()`，保持先绑定再广播的顺序。Development Editor 复编成功，见 `Saved/Logs/EconReviewBuild.txt`。上述 PIE 记录来自提取前，审查后未重新启动编辑器。 |

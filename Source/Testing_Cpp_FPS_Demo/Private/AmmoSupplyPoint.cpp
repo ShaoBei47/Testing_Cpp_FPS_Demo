@@ -21,6 +21,6 @@ AAmmoSupplyPoint::AAmmoSupplyPoint()
 	Sign->SetVerticalAlignment(EVRTA_TextCenter);
 	Sign->SetRelativeLocation(FVector(0, 0, 18));
 	Sign->SetWorldSize(32.f);
-	Sign->SetTextRenderColor(FColor(12, 58, 62));
+	Sign->SetTextRenderColor(FColor::Black);
 	Sign->SetText(FText::FromString(TEXT("AMMO")));
 }

@@ -32,7 +32,7 @@ void UPlayerEconomyComponent::CreateHUD(APlayerController* PC)
 	{
 		OnBalanceChanged.AddUObject(BalanceHUD.Get(), &UBalanceWidget::SetBalance);
 		BalanceHUD->AddToPlayerScreen();
-		BalanceHUD->SetPositionInViewport(FVector2D(32, 32), false);
+		BalanceHUD->SetPositionInViewport(FVector2D(32, 100), false);
 	}
 }
 
@@ -47,19 +47,19 @@ int32 UPlayerEconomyComponent::GetAmmoQuote(const AAmmoSupplyPoint& Point, FText
 	const AWeaponBase* Weapon = Player->GetCurrentWeapon();
 	if (!IsValid(Weapon))
 	{
-		Prompt = NSLOCTEXT("Economy", "NoWeapon", "[E] 无有效武器");
+		Prompt = NSLOCTEXT("Economy", "NoWeapon", "无有效武器");
 		return 0;
 	}
 	const int32 Amount = Weapon->GetSupplyAmount(Point.RoundsPerPack);
 	if (Amount <= 0)
 	{
-		Prompt = NSLOCTEXT("Economy", "Full", "[E] 备弹已满");
+		Prompt = NSLOCTEXT("Economy", "Full", "备弹已满");
 		return 0;
 	}
 	const bool bAffordable = Balance >= Point.Price;
 	Prompt = FText::Format(bAffordable
-		? NSLOCTEXT("Economy", "Buy", "[E] 补充 {0} 发 · $ {1}")
-		: NSLOCTEXT("Economy", "Insufficient", "[E] 补充 {0} 发 · $ {1}（余额不足）"),
+		? NSLOCTEXT("Economy", "Buy", "补充 {0} 发 · $ {1}")
+		: NSLOCTEXT("Economy", "Insufficient", "补充 {0} 发 · $ {1}（余额不足）"),
 		Amount, Point.Price);
 	return bAffordable ? Amount : 0;
 }
