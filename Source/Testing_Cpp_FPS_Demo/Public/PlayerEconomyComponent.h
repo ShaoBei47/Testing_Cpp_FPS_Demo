@@ -22,6 +22,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void CreateHUD(APlayerController* PC);
 	void RemoveHUD();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Economy", meta = (ClampMin = "0"))

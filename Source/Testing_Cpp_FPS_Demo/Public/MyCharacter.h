@@ -42,8 +42,8 @@ public:
 	//后坐力应用
 	// 第一发更新开火基准，每发都会累加俯仰和水平偏移。
 	void ApplyRecoil(float PitchRecoil, float YawRecoil);
-	UPlayerEconomyComponent* GetEconomy() const { return Economy; }
 	AWeaponBase* GetCurrentWeapon() const { return CurrentWeapon; }
+	UPlayerEconomyComponent* GetEconomy() const { return Economy; }
 
 	//武器射击时获取射击方向的接口
 	void GetShotView(FVector& OutLocation, FVector& OutDirection);

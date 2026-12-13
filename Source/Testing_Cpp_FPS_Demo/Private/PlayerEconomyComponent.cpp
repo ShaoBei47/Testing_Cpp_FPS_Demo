@@ -15,18 +15,23 @@ void UPlayerEconomyComponent::InitializeMatch()
 	Balance = InitialBalance;
 	Player->OnPlayerDeath.AddUObject(this, &UPlayerEconomyComponent::RemoveHUD);
 
-	APlayerController* PC = Cast<APlayerController>(Player->GetController());
-	if (PC && PC->IsLocalPlayerController())
-	{
-		BalanceHUD = CreateWidget<UBalanceWidget>(PC);
-		if (BalanceHUD)
-		{
-			OnBalanceChanged.AddUObject(BalanceHUD.Get(), &UBalanceWidget::SetBalance);
-			BalanceHUD->AddToPlayerScreen();
-			BalanceHUD->SetPositionInViewport(FVector2D(32, 32), false);
-		}
-	}
+	CreateHUD(Cast<APlayerController>(Player->GetController()));
 	OnBalanceChanged.Broadcast(Balance);
+}
+
+void UPlayerEconomyComponent::CreateHUD(APlayerController* PC)
+{
+	if (!PC || !PC->IsLocalPlayerController())
+	{
+		return;
+	}
+	BalanceHUD = CreateWidget<UBalanceWidget>(PC);
+	if (BalanceHUD)
+	{
+		OnBalanceChanged.AddUObject(BalanceHUD.Get(), &UBalanceWidget::SetBalance);
+		BalanceHUD->AddToPlayerScreen();
+		BalanceHUD->SetPositionInViewport(FVector2D(32, 32), false);
+	}
 }
 
 void UPlayerEconomyComponent::RewardKill()

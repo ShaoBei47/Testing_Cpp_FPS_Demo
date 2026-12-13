@@ -30,6 +30,7 @@ Issue 01「本局余额与击杀奖励」已实现，鼠标单击重开待独立
 | --- | --- |
 | 12 月 13 日构建和有渲染 PIE | Win64 Development Editor 成功，见 `Saved/Logs/EconFullBuild.txt`。维修站临时两轮分别 3、1 只，通过 UE Python 调用伤害入口。开局、非致死、异常移除补位均为 100，玩家击杀 150，重复伤害、清尸和场景致死仍为 150。首轮末杀在死亡禁用移动时提前销毁，销毁回调与后续死亡广播均为 3 击杀、200。第二轮从 200 到 250，第三轮玩家死亡后再杀仍为 250，余额 HUD 为 0。见 `EconClick.log` 的 `ECON_TEST`。旧图进入且无余额 HUD 见 `EconPIE.log` 的 `ECON_OLD_PASS`。 |
 | 12 月 13 日重生复测 | 首次脚本重载后引用旧世界报错，关闭时保存的短回合地图已备份至 `Saved/EconShortRoundsBackup.umap`，原图已按基线哈希恢复。改用新世界并核对正式十回合配置，`EconFinal.log` 两次 `LoadMap` 后均为第一轮、100、单份余额 HUD、20 HP，退出后 HUD 为 0。首次点击后按 Enter 激活，第二次输入来源未记录。 |
+| 12 月 13 日审查后 | 调整新增访问函数排序，提取 `CreateHUD()`，保持先绑定再广播的顺序。Development Editor 复编成功，见 `Saved/Logs/EconReviewBuild.txt`。上述 PIE 记录来自提取前，审查后未重新启动编辑器。 |
 | 12 月 12 日蓝图编译与保存 | `BP_MyCharacter` 经 UE MCP 编译通过并保存。交接时磁盘资产哈希与保存后记录一致。本次暂停改动没有进行 C++ 构建。 |
 | 12 月 12 日维修站有渲染 PIE | 复用已打开的编辑器。实际僵尸近战使玩家归零，回合进入 `Lost`，待刷 1 只，场上 2 只。MCP 读取到 `HealthUI=None`、死亡控件已创建、重生按钮可见且启用。两只僵尸的位置分别经重复采样保持不变，死亡相机旋转已有更新。结束并重新进入 PIE 后，角色以当前配置满血 20 HP 开局，创建新血量控件，死亡菜单为空，并重新进入准备和刷怪。对应日志为 `Saved/Logs/Testing_Cpp_FPS_Demo-backup-2026.12.12-10.41.55.log`，筛选 `EZombieRoundState::Lost` 和后续 `Preparing`、`Spawning`。 |
 | 独立验证进程 | `Saved/Logs/DeathPause.log` 记录 Zen/DDC 权限错误，脚本未进入 PIE。启动时影响了原 Zen 服务，之后已核对重启的编辑器日志显示 `ZenLocal` 状态为 OK。 |
