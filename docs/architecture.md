@@ -9,6 +9,7 @@
 | 游戏启动 | 游戏默认地图和编辑器启动地图均为维修站白盒关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
 | 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。回合管理器在五个室外点轮转生成僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [僵尸回合](modules/zombie-rounds.md) |
 | 僵尸回合 | 关卡管理器控制准备期、刷怪间隔、在场上限和清场推进。玩家死亡立即取消回合调度。 | [ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) |
+| 本局余额 | 维修站回合管理器初始化玩家经济组件。登记僵尸的首次死亡按致死归属发奖，余额跨回合保留。死亡移除余额 HUD，重载重新初始化。 | [玩家经济](modules/player-economy.md) · [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) |
 | 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
 | 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
 | 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |

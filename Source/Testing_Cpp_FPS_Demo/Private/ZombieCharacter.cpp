@@ -7,6 +7,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
 #include "ZombieAIController.h"
@@ -272,6 +273,11 @@ float AZombieCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Damag
 	CurrentHealth -= AppliedDamage;
 	const bool bKilled = CurrentHealth <= 0.0f;
 	bIsDead = bKilled;
+	// 伤害和死亡回调可能提前销毁僵尸，销毁记账也需要本次致死归属。
+	if (bKilled && IsValid(EventInstigator))
+	{
+		Killer = EventInstigator->GetPawn();
+	}
 	Super::TakeDamage(AppliedDamage, DamageEvent, EventInstigator, DamageCauser);
 
 	if (bKilled)

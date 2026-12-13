@@ -1,5 +1,6 @@
 #include "MyCharacter.h"
 #include "AWeaponBase.h"
+#include "PlayerEconomyComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
@@ -16,6 +17,7 @@
 AMyCharacter::AMyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	Economy = CreateDefaultSubobject<UPlayerEconomyComponent>("Economy");
 
     ArmMesh = CreateDefaultSubobject<USkeletalMeshComponent>("ArmMesh");
     ArmMesh->SetupAttachment(GetCapsuleComponent());

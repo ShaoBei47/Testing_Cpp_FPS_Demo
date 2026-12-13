@@ -38,6 +38,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Zombie|Vault")
 	void CommitWindowBoardStrike(const UAnimSequenceBase* Animation);
 	UStateTree* GetZombieStateTree() const { return ZombieStateTree; }
+	APawn* GetKiller() const { return Killer.Get(); }
 	bool IsDead() const { return bIsDead; }
 	bool IsWindowBoardStrikeActive() const { return BoardStrikeWindow.IsValid(); }
 	void SetChasing(bool bChasing);
@@ -90,6 +91,8 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Zombie|Damage", meta = (AllowPrivateAccess = "true"))
 	bool bIsDead = false;
+
+	TWeakObjectPtr<APawn> Killer;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Movement", meta = (ClampMin = "0.0"))
 	float ChaseSpeed = 350.0f;

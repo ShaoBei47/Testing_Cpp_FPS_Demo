@@ -1,6 +1,7 @@
 #include "ZombieRoundManager.h"
 
 #include "AWeaponBase.h"
+#include "PlayerEconomyComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
@@ -97,6 +98,7 @@ void AZombieRoundManager::UpdateRound()
 				HandlePlayerDeath();
 				return;
 			}
+			Character->GetEconomy()->InitializeMatch();
 			StartNextRound();
 		}
 		else if (Now - PlayerWaitStartedAt >= StartupTimeout)
@@ -298,6 +300,10 @@ void AZombieRoundManager::HandleZombieDeath(AZombieCharacter& Zombie)
 	if (RoundState == EZombieRoundState::Spawning || RoundState == EZombieRoundState::Clearing)
 	{
 		ScheduleUpdate(0.0f);
+		if (Player.IsValid() && Zombie.GetKiller() == Player.Get())
+		{
+			Player->GetEconomy()->RewardKill();
+		}
 	}
 }
 
