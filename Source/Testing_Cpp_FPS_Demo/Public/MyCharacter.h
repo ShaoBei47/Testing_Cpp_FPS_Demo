@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TimerManager.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "MyCharacter.generated.h"
@@ -53,6 +54,10 @@ public:
 	//播放换弹动画
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Reload")
 	void PlayReloadMontage();
+
+	//播放死亡动画
+	UFUNCTION(BlueprintImplementableEvent, Category = "Health|Feedback")
+	void PlayDeathEffect();
 
 	//受伤
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
@@ -111,6 +116,13 @@ protected:
 
 	// 根据瞄准、奔跑和移动情况更新角色状态。
 	void UpdatePlayerState();
+
+	//回血
+	void Heal();
+
+	//死亡
+	UFUNCTION(BlueprintCallable, Category = "Death")
+	void Die();
 
 	// 第一人称相机
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
@@ -207,6 +219,17 @@ protected:
 	//回血延迟
 	UPROPERTY(BlueprintReadOnly, Category = "Health")
 	float HealDelay = 5.0f;
+
+	//回血速率
+	UPROPERTY(BlueprintReadOnly, Category = "Health")
+	float HealRate = 0.5f;
+
+	//单次回血量
+	UPROPERTY(BlueprintReadOnly, Category = "Health")
+	float HealAmount = 25.f;
+
+	//回血timer
+	FTimerHandle HealTimerHandle;
 
 private:
 	UPROPERTY(Transient)

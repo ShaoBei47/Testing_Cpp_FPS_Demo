@@ -10,11 +10,12 @@
 | 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。回合管理器在五个室外点轮转生成僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [僵尸回合](modules/zombie-rounds.md) |
 | 僵尸回合 | 关卡管理器控制准备期、刷怪间隔、在场上限和清场推进。玩家死亡立即取消回合调度。 | [ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) |
 | 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
-| 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
+| 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
 | 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |
-| 武器与表现 | `AWeaponBase` 管理连发定时器，首发立即执行。`FireOneShot()` 派发蒙太奇、音效、枪口特效和弹壳的蓝图事件，并把每发后坐力交给武器持有者。 | `StartWeaponFire()`、`StopWeaponFire()`、`FireOneShot()`，[AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [蓝图事件声明](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h) · [BP_WeaponBase](../Content/Weapon/WeaponBase/BP_WeaponBase.uasset) |
+| 武器与表现 | `AWeaponBase` 管理连发定时器，首发立即执行。`FireOneShot()` 派发蒙太奇、音效、枪口特效和弹壳的蓝图事件，并把每发后坐力交给武器持有者。 | `StartWeaponFire()`、`StopWeaponFire()`、`FireOneShot()`，[AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [蓝图事件声明](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h) · [BP_WeaponBase](../Content/BluePrint/Weapon/WeaponBase/BP_WeaponBase.uasset) |
 | 换弹 | 角色把换弹请求交给当前武器。`AWeaponBase` 检查弹量和武器状态，维护弹匣与备弹。蓝图播放换弹蒙太奇，枪体蒙太奇的插入通知调用武器补弹，枪体播放结束或中断时恢复 `Idle`。 | `Reload()`、`WeaponReload()`、`ApplyReload()`，[换弹设计与接线](adr/0001-reload-ammo-timing.md) |
 | 武器 UI | 本地角色管理 Widget 生命周期，武器在弹量更新后发出委托，UMG 控件展示已绑定武器的弹量和图标。 | [武器 UI](#武器-ui) |
+| 玩家血量 UI | 角色蓝图为本地玩家创建和移除血量控件，UMG 直接显示角色已结算的生命值。 | [玩家血量 UI](#玩家血量-ui) |
 | 后坐力回正 | 角色保存视角偏移和开火基准，停火后在角色 `Tick()` 中结算并平滑回正俯仰。 | `ApplyRecoil()`、`SettleRecoilRecovery()`、`UpdateRecoilRecovery()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) |
 | 僵尸翻窗动作预览 | 独立关卡用 Sequencer 展示各版翻窗动作。白盒里的敌人蓝图配置 V3 蒙太奇。 | [V3 蒙太奇](../Content/Zombie/Animation/AM_Zombie_WindowVault_V3.uasset) · [V3 预览关卡](../Content/Zombie/Preview/L_ZombieWindowVault_V3.umap) · [初版预览关卡](../Content/Zombie/Preview/L_ZombieWindowVault_Preview.umap) |
 
@@ -34,21 +35,32 @@
 
 ## 武器 UI
 
-- `AMyCharacter::BeginPlay()` 先生成并挂接初始武器，再为已有的本地 `PlayerController` 从 `WeaponUIClass` 创建 `UUserWidget` 并调用 `AddToPlayerScreen()`。角色持有 Widget 实例，`EndPlay()` 调用 `RemoveFromParent()`。`BP_MyCharacter` 将类配置为 `UI_WeaponUI`。 [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [角色蓝图](../Content/Player/BP_MyCharacter.uasset) · [UMG 依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
-- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/Weapon/VIRTUS/BP_VIRTUS.uasset)
+- `AMyCharacter::BeginPlay()` 先生成并挂接初始武器，再为已有的本地 `PlayerController` 从 `WeaponUIClass` 创建 `UUserWidget` 并调用 `AddToPlayerScreen()`。角色持有 Widget 实例，`EndPlay()` 调用 `RemoveFromParent()`。`BP_MyCharacter` 将类配置为 `UI_WeaponUI`。 [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [UMG 依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
+- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset)
 - `UI_WeaponUI::Construct` 从拥有者 Pawn 的 `CurrentWeapon` 取初始引用。`SetWeapon()` 解除旧武器的订阅，将 `RefreshAmmo` 绑定到新武器的 `OnAmmoChanged`，并立即刷新显示。武器无效时折叠控件，武器有效但缺少纹理时只折叠图标。将来接入切枪与丢弃时，装备入口应先停止旧枪连发，再更新 `CurrentWeapon`，把新武器或空引用交给 `SetWeapon()`。 [Widget 蓝图](../Content/UI/UI_WeaponUI.uasset)
+
+## 玩家血量 UI
+
+- `BP_MyCharacter` 的 `BeginPlay` 调用 `InitializeHealthUI()`。本地角色用自己的 `PlayerController` 创建 `UI_HealthUI`，将自身传入 `HealthSource`，再调用 `Add to Player Screen`。`EndPlay` 在 `FinishHitShake()` 之后调用 `RemoveHealthUI()`，移除控件并清空引用。[角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset)
+- `UI_HealthUI` 在左下角显示 `HP` 和当前生命值。`HealthText` 的 UMG 文本绑定直接读取 `HealthSource.CurrentHealth`，覆盖初始满血、扣血和呼吸回血。角色引用失效时文本为空。[血量控件](../Content/UI/UI_HealthUI.uasset) · [血量来源](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
+
+## 玩家死亡与暂停
+
+- 单人维修站中，`OnPlayerDeath` 通知回合管理器进入 `Lost` 并取消调度。`AMyCharacter::Die()` 移除泛血与武器 UI，清除回血计时器，禁用移动与角色输入，随后调用角色蓝图的 `PlayDeathEffect`。蓝图复用 `RemoveHealthUI()` 移除血量控件并清空引用，再调用 `Set Game Paused(true)` 暂停世界。[角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [回合管理器](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp)
+- 暂停前允许 `DeadCameraFall` 在暂停时更新，并开启本地控制器的 `Should Perform Full Tick When Paused`，供倒地镜头与相机淡出使用。死亡菜单接收 UI 输入，重生按钮重载当前关卡。[角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [死亡菜单](../Content/UI/UI_DeathUI.uasset)
 
 ## 玩家受伤反馈
 
-- `AMyCharacter::TakeDamage()` 保留整体伤害、血量与死亡结算，并在实际扣血大于 `0` 后调用 `OnPlayerHit(ActualDamage)` 蓝图事件。角色 C++ 使用通用 `UUserWidget` 为本地玩家创建、持有并移除泛血 UI，`BloodUIClass` 可配置、`BloodUI` 为蓝图只读引用；`BP_MyCharacter` 响应受击事件，Cast 到具体控件后传入角色的 `HealDelay`；`UI_BloodUI` 蓝图负责 `Blood=0.4`、从最后一次受击重置的单次计时器及淡出动画。
-- 受击抖动的配置、播放门禁与生命周期完全在玩家蓝图中，由 Timeline 控制持续时间和强度包络，结束时明确停止实例再解锁；连续受击不重启、不叠加、不排队，泛血仍独立刷新。射击方向和后坐力实现保持不变。
-- 原生 `UBloodUI`、原生泛血表现计时和绑定、原生抖动配置/实例/播放函数已删除。通用 UI 生命周期保留在角色 C++ 中。旧泛血原生父类由配置重定向至 `UserWidget`，两种受击表现均已接入。接线和验证范围见 [玩家受击表现蓝图迁移](modules/player-hit-feedback-blueprints.md)。
+- `AMyCharacter::TakeDamage()` 结算实际扣血。非致死且发生扣血时发出蓝图事件 `OnPlayerHit(ActualDamage)`。致死时先置零血量并标记死亡，再广播 `OnPlayerDeath`、执行 `Die()` 并直接返回实际伤害。致死一击跳过泛血与抖动共用的 `OnPlayerHit`。[角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
+- 呼吸回血由 `AMyCharacter` 管理。每次非致死的有效扣血都重设同一个循环定时器 `HealTimerHandle`，等待 `HealDelay`（默认 `5 s`）后第一次运行 `Heal()`，之后每隔 `HealRate`（默认 `0.5 s`）恢复 `HealAmount`（默认 `25 HP`）。生命到达 `MaxHealth` 的当次、角色死亡和 `EndPlay()` 都会清除该计时器。[角色声明](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h) · [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
+- `BeginPlay()` 为本地玩家创建 `BloodUIClass` 指定的控件并持有 `BloodUI`，`EndPlay()` 移除。角色蓝图在本地受击事件里分开通知泛血和抖动。`UI_BloodUI` 停止旧淡出、设置 `Blood=0.4`，再以角色的 `HealDelay` 单独安排淡出。[受击表现蓝图](modules/player-hit-feedback-blueprints.md) · [泛血控件](../Content/UI/UI_BloodUI.uasset)
+- `BP_PlayerHitCameraShake` 的 Perlin 模式提供晃动波形。角色蓝图的 `TL_HitShake` 控制时长和强度，`FinishHitShake` 停止实例后解锁。播放期间的有效受击仍刷新泛血，抖动请求直接跳过，结束后的下一次受击才重新播放。相机管理器把偏移施加于最终画面，`GetShotView()` 仍使用相机组件位置、控制器朝向和后坐力计算射线。[抖动资产](../Content/BluePrint/Effects/BP_PlayerHitCameraShake.uasset) · [抖动规则](modules/player-hit-camera-shake.md)
 
 ## 射线命中与表现
 
 - `AMyCharacter::SpawnWeapon()` 将角色设为武器的 `Owner`。`GetShotView()` 统一提供第一人称相机的世界位置和射线方向。有控制器时，方向由控制器朝向与后坐力偏移合成，并应用可用的相机俯仰限制。无控制器时使用相机的前向向量。 [MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [MyCharacter.h](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h)
 - 首发和连发经同一个 `AWeaponBase::FireOneShot()`。有弹时依次播放开火表现、生成弹壳、施加本发后坐力、执行 `FireTracing()`、调用 `PlayImpactEffects(HitResult)`，最后扣除一发。`FireTracing()` 用相机视线对 `ECC_Visibility` 做单条射线检测，忽略射手和当前武器并返回物理材质。命中后用同一份 `HitResult` 派发一次 `ApplyPointDamage`，保留命中组件、骨名和入射方向。默认枪械伤害为 `20`。 [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [AWeaponBase.h](../Source/Testing_Cpp_FPS_Demo/Public/AWeaponBase.h)
-- `PlayImpactEffects(const FHitResult& Hit)` 是由蓝图实现的事件。`BP_WeaponBase` 先检查 `Blocking Hit`，再按 `Phys Mat` 对应的 `EPhysicalSurface` 选择 Niagara、命中音效和贴花。当前蓝图从 `Break Hit Result` 读取 `Location` 和 `Normal`，用于生成位置和贴花朝向。`BP_VIRTUS` 继承此事件实现。表面类型在项目配置的 `PhysicsSettings` 中定义。 [BP_WeaponBase](../Content/Weapon/WeaponBase/BP_WeaponBase.uasset) · [BP_VIRTUS](../Content/Weapon/VIRTUS/BP_VIRTUS.uasset) · [DefaultEngine.ini](../Config/DefaultEngine.ini)
+- `PlayImpactEffects(const FHitResult& Hit)` 是由蓝图实现的事件。`BP_WeaponBase` 先检查 `Blocking Hit`，再按 `Phys Mat` 对应的 `EPhysicalSurface` 选择 Niagara、命中音效和贴花。当前蓝图从 `Break Hit Result` 读取 `Location` 和 `Normal`，用于生成位置和贴花朝向。`BP_VIRTUS` 继承此事件实现。表面类型在项目配置的 `PhysicsSettings` 中定义。 [BP_WeaponBase](../Content/BluePrint/Weapon/WeaponBase/BP_WeaponBase.uasset) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset) · [DefaultEngine.ini](../Config/DefaultEngine.ini)
 - 默认分支使用混凝土贴花实例。贴花材质的父材质需使用 `Deferred Decal` 域，目标组件需允许 `Receives Decals`。排查已生成但不可见的贴花时，检查投射位置、法线方向、组件缩放和 `Fade Screen Size`。 [BP_BulletDecal](../Content/Decals/BP_BulletDecal.uasset) · [MI_VFX_BulletDecal_Concrete](../Content/Decals/Materials/MI_VFX_BulletDecal_Concrete.uasset)
 
 ## 模块文档

@@ -23,7 +23,7 @@ AMyCharacter::AMyCharacter()
 
     Camera = CreateDefaultSubobject<UCameraComponent>("Camera");
     Camera->SetupAttachment(ArmMesh, FName("Head"));
-    Camera->SetUsingAbsoluteRotation(true);
+    Camera->SetUsingAbsoluteRotation(false);
     Camera->bUsePawnControlRotation = false;
 
 
@@ -91,6 +91,11 @@ void AMyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
         WeaponUI->RemoveFromParent();
     }
 
+	if (HealTimerHandle.IsValid())
+	{
+		GetWorldTimerManager().ClearTimer(HealTimerHandle);
+	}
+
     Super::EndPlay(EndPlayReason);
 }
 
@@ -105,7 +110,6 @@ void AMyCharacter::Tick(float DeltaTime)
     {
         const FRotator ViewRotation = GetRecoilViewRotation(Controller->GetControlRotation());
         ArmMesh->SetWorldRotation(ViewRotation);
-        Camera->SetWorldRotation(ViewRotation);
     }
 
     UpdatePlayerState();
@@ -150,6 +154,36 @@ void AMyCharacter::ApplyRecoil(float PitchRecoil, float YawRecoil)
     }
 }
 
+void AMyCharacter::Die()
+{
+    bIsDead = true;
+
+    if (BloodUI)
+    {
+        BloodUI->RemoveFromParent();
+        BloodUI = nullptr;
+    }
+
+    if (WeaponUI)
+    {
+        WeaponUI->RemoveFromParent();
+    }
+
+    if (HealTimerHandle.IsValid())
+    {
+        GetWorldTimerManager().ClearTimer(HealTimerHandle);
+    }
+
+    //断开控制器连接
+    GetCharacterMovement()->DisableMovement();
+    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    {
+        DisableInput(PC);
+    }
+
+	PlayDeathEffect();
+}
+
 void AMyCharacter::GetShotView(FVector& OutLocation, FVector& OutDirection)
 {
     OutLocation = Camera->GetComponentLocation();
@@ -171,6 +205,21 @@ FRotator AMyCharacter::GetRecoilViewRotation(const FRotator& ControlRotation) co
         }
     }
     return ViewRotation;
+}
+
+//自动回血
+void AMyCharacter::Heal()
+{
+	if (CurrentHealth < MaxHealth)
+	{
+		CurrentHealth += HealAmount;
+		CurrentHealth = FMath::Clamp(CurrentHealth, 0.f, MaxHealth);
+	}
+
+	if (CurrentHealth >= MaxHealth)
+	{
+		GetWorldTimerManager().ClearTimer(HealTimerHandle);
+	}
 }
 
 // 将按当前状态缩放后的鼠标输入交给控制器。
@@ -324,13 +373,24 @@ float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
         bIsDead = true;
         OnPlayerDeath.Broadcast();
 
-        //TODO:执行死亡逻辑Die()
+		Die();
+
+        return ActualDamage;
     }
 
 
     if (ActualDamage > 0.0f)
     {
         OnPlayerHit(ActualDamage);
+
+        GetWorldTimerManager().SetTimer(
+            HealTimerHandle,//返回句柄
+            this,//绑定对象
+            &AMyCharacter::Heal,//执行函数
+            HealRate,//射速
+            true,//looping
+			HealDelay//延迟
+        );
     }
 
     return ActualDamage;

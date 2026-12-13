@@ -1,11 +1,7 @@
 # 玩家泛血 UI
 
-更新时间 `2026-12-09`。泛血表现迁至纯蓝图，原生 `UBloodUI` 类、`BloodUI.h/.cpp` 及原生计时器已删除；用户已完成蓝图接线。完整节点步骤见 [玩家受击表现：蓝图迁移步骤](player-hit-feedback-blueprints.md#一恢复纯蓝图泛血控件)。
+`UI_BloodUI` 是蓝图 `UserWidget`。`AMyCharacter` 为本地玩家创建和移除泛血控件，角色蓝图在 `OnPlayerHit` 中使用只读的 `BloodUI` 引用，调用 `ShowBlood(HealDelay)`。旧原生父类的重定向仍保留。[控件蓝图](../../Content/UI/UI_BloodUI.uasset) · [现行接线](player-hit-feedback-blueprints.md#泛血接线)
 
-- C++ `TakeDamage()` 完成实际扣血后触发 `OnPlayerHit(ActualDamage)`，玩家蓝图仅为本地角色响应，通知 `UI_BloodUI.ShowBlood`。
-- `UI_BloodUI` 继承引擎 `UserWidget`，使用原有 `Blood` Image 和 `BloodFade` 动画。旧原生父类通过 ClassRedirect 映射至 UserWidget，保证资产可打开；旧继承事件和属性 Getter 由用户替换为控件自身的自定义事件与实际动画引用。
-- 显示、停止旧淡出、`Blood.RenderOpacity=0.4`、单次恢复计时器均在控件蓝图实现。每次受击先清除旧句柄再计时，从最后一次受击开始等待。非正等待时间直接调用淡出，Destruct 清理计时器及动画。
-- `BP_MyCharacter` 通过 `ShowBlood` 输入传入角色的 `HealDelay`，作为泛血等待时间。
-- 角色 C++ BeginPlay 使用通用 `UUserWidget` 为本地玩家创建一次 UI，EndPlay 移除；蓝图在 OnPlayerHit 中读取继承的 `BloodUI`，Cast 到 UI_BloodUI 后调用 ShowBlood。泛血响应与抖动响应分别执行，抖动被门禁忽略时泛血仍刷新。
+`ShowBlood` 先停止 `BloodFade`，将 `Blood` 的不透明度设置为 `0.4`，清除 `HealHandler` 后重新安排单次淡出计时。等待时间从最后一次触发 `OnPlayerHit` 的非致死扣血计算。淡出和首次回血共用角色的 `HealDelay`（默认 `5 s`）。控件负责画面，角色负责计时回血和更新生命值。[玩家血量与受伤反馈](../architecture.md#玩家受伤反馈)
 
-旧版 C++ 构建与验证属于迁移前版本，不能代表新蓝图已接好。C++ 清理和兼容加载验证已完成；用户已确认泛血正常。有渲染 PIE 另核对单次有效扣血后 `Blood=0.4`；等待和淡出的完整时序未在本轮单独测量。实际验证范围见 [交接](../handoff.md)。
+当前图直接向计时器传递 `HealDelay`，没有非正值立即淡出的分支，事件图也没有连接 `Destruct` 清理。正常参数下用户报告泛血正常，维修站 PIE 核对了受击即时不透明度。完整等待、淡出和提前移除路径留待专项验收。[交接与验证范围](../handoff.md#实际验证与边界)
