@@ -1,12 +1,25 @@
 #include "ZombieEntryWindow.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "ZombieCharacter.h"
+#include "ZombieRoundManager.h"
 
 AZombieEntryWindow::AZombieEntryWindow()
 {
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("WindowOrigin")));
+
+	// 覆盖维修站三块板及板间空隙，拆空后仍能选中窗口。
+	UBoxComponent* Target = CreateDefaultSubobject<UBoxComponent>("InteractionTarget");
+	Target->SetupAttachment(GetRootComponent());
+	Target->SetRelativeLocation(FVector(0, 0, 146));
+	Target->InitBoxExtent(FVector(10, 175, 80));
+	Target->SetGenerateOverlapEvents(false);
+	Target->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Target->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Target->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+	Target->SetCanEverAffectNavigation(false);
 }
 
 void AZombieEntryWindow::BeginPlay()
@@ -14,6 +27,43 @@ void AZombieEntryWindow::BeginPlay()
 	Super::BeginPlay();
 	BoardActors.RemoveAll([](const AStaticMeshActor* Board) { return !IsValid(Board); });
 	RemainingBoards = BoardActors.Num();
+}
+
+bool AZombieEntryWindow::CanRepairBoard(const AZombieRoundManager* Manager, FText& Prompt) const
+{
+	if (!IsValid(Manager) || !Manager->IsPreparing())
+	{
+		Prompt = NSLOCTEXT("Economy", "PreparingOnly", "仅准备期可修窗");
+		return false;
+	}
+	if (RemainingBoards == BoardActors.Num())
+	{
+		Prompt = NSLOCTEXT("Economy", "BoardsFull", "木板已满");
+		return false;
+	}
+	const AStaticMeshActor* Board = BoardActors[RemainingBoards];
+	if (User.IsValid() || !IsValid(Board) || !Board->IsHidden() || Board->GetActorEnableCollision())
+	{
+		Prompt = NSLOCTEXT("Economy", "CannotRepair", "木板无法修复");
+		return false;
+	}
+	return true;
+}
+
+bool AZombieEntryWindow::TryRepairBoard(const AZombieRoundManager* Manager)
+{
+	FText Prompt;
+	if (!CanRepairBoard(Manager, Prompt))
+	{
+		return false;
+	}
+
+	// 拆板时先递减计数，当前下标就是最近拆除的板。
+	AStaticMeshActor* Board = BoardActors[RemainingBoards];
+	Board->SetActorHiddenInGame(false);
+	Board->SetActorEnableCollision(true);
+	++RemainingBoards;
+	return true;
 }
 
 FVector AZombieEntryWindow::GetApproachPoint() const

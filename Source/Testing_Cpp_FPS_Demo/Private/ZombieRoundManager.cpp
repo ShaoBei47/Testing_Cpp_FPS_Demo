@@ -98,7 +98,7 @@ void AZombieRoundManager::UpdateRound()
 				HandlePlayerDeath();
 				return;
 			}
-			Character->GetEconomy()->InitializeMatch();
+			Character->GetEconomy()->InitializeMatch(*this);
 			StartNextRound();
 		}
 		else if (Now - PlayerWaitStartedAt >= StartupTimeout)

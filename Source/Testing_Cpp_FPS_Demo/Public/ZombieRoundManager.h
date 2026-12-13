@@ -49,6 +49,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Rounds")
 	int32 GetAliveCount() const { return LiveZombies.Num(); }
 
+	bool IsPreparing() const { return RoundState == EZombieRoundState::Preparing; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

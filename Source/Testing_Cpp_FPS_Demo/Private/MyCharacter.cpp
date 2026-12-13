@@ -1,5 +1,4 @@
 #include "MyCharacter.h"
-#include "AmmoSupplyPoint.h"
 #include "AWeaponBase.h"
 #include "InputAction.h"
 #include "UObject/ConstructorHelpers.h"
@@ -197,7 +196,7 @@ void AMyCharacter::Die()
 	PlayDeathEffect();
 }
 
-AAmmoSupplyPoint* AMyCharacter::FindInteractionTarget() const
+AActor* AMyCharacter::FindInteractionTarget() const
 {
     if (!InputEnabled() || !IsLocallyControlled() || !IsPlayerControlled())
     {
@@ -217,7 +216,7 @@ AAmmoSupplyPoint* AMyCharacter::FindInteractionTarget() const
     {
         return nullptr;
     }
-    return Cast<AAmmoSupplyPoint>(Hit.GetActor());
+    return Hit.GetActor();
 }
 
 void AMyCharacter::GetShotView(FVector& OutLocation, FVector& OutDirection)
@@ -264,10 +263,12 @@ void AMyCharacter::Interact()
     {
         return;
     }
-    if (AAmmoSupplyPoint* Point = FindInteractionTarget())
+    AActor* Target = FindInteractionTarget();
+    if (IsValid(Target))
     {
-        Economy->TryBuyAmmo(*Point);
+        Economy->TryInteract(*Target);
     }
+    Economy->UpdatePrompt(Target);
 }
 
 // 将按当前状态缩放后的鼠标输入交给控制器。

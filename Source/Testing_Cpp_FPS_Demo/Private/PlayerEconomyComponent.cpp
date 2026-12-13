@@ -5,14 +5,17 @@
 #include "BalanceWidget.h"
 #include "GameFramework/PlayerController.h"
 #include "MyCharacter.h"
+#include "ZombieEntryWindow.h"
+#include "ZombieRoundManager.h"
 
-void UPlayerEconomyComponent::InitializeMatch()
+void UPlayerEconomyComponent::InitializeMatch(AZombieRoundManager& Manager)
 {
 	AMyCharacter* Player = CastChecked<AMyCharacter>(GetOwner());
 	if (bInitialized || Player->IsDead())
 	{
 		return;
 	}
+	RoundManager = &Manager;
 	bInitialized = true;
 	Balance = InitialBalance;
 	Player->OnPlayerDeath.AddUObject(this, &UPlayerEconomyComponent::RemoveHUD);
@@ -83,16 +86,55 @@ void UPlayerEconomyComponent::TryBuyAmmo(const AAmmoSupplyPoint& Point)
 	OnBalanceChanged.Broadcast(Balance);
 }
 
-void UPlayerEconomyComponent::UpdatePrompt(const AAmmoSupplyPoint* Point)
+bool UPlayerEconomyComponent::GetRepairQuote(const AZombieEntryWindow& Window, FText& Prompt) const
+{
+	if (!bInitialized || CastChecked<AMyCharacter>(GetOwner())->IsDead() || BoardRepairPrice <= 0)
+	{
+		return false;
+	}
+	if (!Window.CanRepairBoard(RoundManager.Get(), Prompt))
+	{
+		return false;
+	}
+	const bool bAffordable = Balance >= BoardRepairPrice;
+	Prompt = FText::Format(bAffordable
+		? NSLOCTEXT("Economy", "Repair", "修复 1 块木板 · $ {0}")
+		: NSLOCTEXT("Economy", "RepairInsufficient", "修复 1 块木板 · $ {0}（余额不足）"),
+		BoardRepairPrice);
+	return bAffordable;
+}
+
+void UPlayerEconomyComponent::TryInteract(AActor& Target)
+{
+	if (const AAmmoSupplyPoint* Point = Cast<AAmmoSupplyPoint>(&Target))
+	{
+		TryBuyAmmo(*Point);
+	}
+	else if (AZombieEntryWindow* Window = Cast<AZombieEntryWindow>(&Target))
+	{
+		FText Prompt;
+		if (GetRepairQuote(*Window, Prompt) && Window->TryRepairBoard(RoundManager.Get()))
+		{
+			Balance -= BoardRepairPrice;
+			OnBalanceChanged.Broadcast(Balance);
+		}
+	}
+}
+
+void UPlayerEconomyComponent::UpdatePrompt(const AActor* Target)
 {
 	if (!BalanceHUD)
 	{
 		return;
 	}
 	FText Prompt;
-	if (Point)
+	if (const AAmmoSupplyPoint* Point = Cast<AAmmoSupplyPoint>(Target))
 	{
 		GetAmmoQuote(*Point, Prompt);
+	}
+	else if (const AZombieEntryWindow* Window = Cast<AZombieEntryWindow>(Target))
+	{
+		GetRepairQuote(*Window, Prompt);
 	}
 	BalanceHUD->SetPrompt(Prompt);
 }

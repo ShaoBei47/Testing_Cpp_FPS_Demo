@@ -5,7 +5,6 @@
 #include "GameFramework/Character.h"
 #include "MyCharacter.generated.h"
 
-class AAmmoSupplyPoint;
 class AWeaponBase;
 class UPlayerEconomyComponent;
 class USpringArmComponent;
@@ -244,7 +243,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> WeaponUI;
 
-	AAmmoSupplyPoint* FindInteractionTarget() const;
+	AActor* FindInteractionTarget() const;
 
 	// 合成实际可见的视角，供记录基准、停火结算和画面更新共用。
 	FRotator GetRecoilViewRotation(const FRotator& ControlRotation) const;

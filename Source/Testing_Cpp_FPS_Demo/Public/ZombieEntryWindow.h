@@ -6,6 +6,7 @@
 
 class AStaticMeshActor;
 class AZombieCharacter;
+class AZombieRoundManager;
 
 UCLASS()
 class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor
@@ -25,6 +26,9 @@ public:
 	bool IsClaimedBy(const AZombieCharacter* Zombie) const;
 	void Release(const AZombieCharacter* Zombie);
 	bool TryRemoveBoard(const AZombieCharacter* Zombie);
+
+	bool CanRepairBoard(const AZombieRoundManager* Manager, FText& Prompt) const;
+	bool TryRepairBoard(const AZombieRoundManager* Manager);
 
 protected:
 	virtual void BeginPlay() override;
