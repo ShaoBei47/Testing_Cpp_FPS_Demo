@@ -3,6 +3,7 @@
 #include "InputAction.h"
 #include "UObject/ConstructorHelpers.h"
 #include "PlayerEconomyComponent.h"
+#include "PlayerInteractionComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "EnhancedInputComponent.h"
@@ -15,11 +16,18 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/DamageEvents.h"
 
+namespace
+{
+    constexpr float MaxHealthUpgradeAmount = 10.f;
+    constexpr float MaxHealthUpgradeLimit = 150.f;
+}
+
 // 创建手臂和相机，并设置角色的基础移动参数。
 AMyCharacter::AMyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	Economy = CreateDefaultSubobject<UPlayerEconomyComponent>("Economy");
+	Interaction = CreateDefaultSubobject<UPlayerInteractionComponent>("Interaction");
 	static ConstructorHelpers::FObjectFinder<UInputAction> InteractInput(TEXT("/Game/Input/IA_Interact.IA_Interact"));
 	InteractAction = InteractInput.Object;
 
@@ -121,11 +129,6 @@ void AMyCharacter::Tick(float DeltaTime)
     UpdatePlayerState();
     UpdateMoveSpeed();
     UpdateCameraFOV(DeltaTime);
-
-    if (Economy->IsMatchInitialized() && !IsDead())
-    {
-        Economy->UpdatePrompt(FindInteractionTarget());
-    }
 }
 
 // 把增强输入动作绑定到角色的回调。
@@ -145,7 +148,7 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     EIC->BindAction(FireAction, ETriggerEvent::Completed, this, &AMyCharacter::StopFire);
     EIC->BindAction(FireAction, ETriggerEvent::Canceled, this, &AMyCharacter::StopFire);
     EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AMyCharacter::Reload);
-    EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &AMyCharacter::Interact);
+    EIC->BindAction(InteractAction, ETriggerEvent::Started, Interaction.Get(), &UPlayerInteractionComponent::Interact);
 }
 
 //应用后坐力
@@ -196,27 +199,9 @@ void AMyCharacter::Die()
 	PlayDeathEffect();
 }
 
-AActor* AMyCharacter::FindInteractionTarget() const
+float AMyCharacter::GetMaxHealthUpgradeAmount() const
 {
-    if (!InputEnabled() || !IsLocallyControlled() || !IsPlayerControlled())
-    {
-        return nullptr;
-    }
-    const FVector Start = Camera->GetComponentLocation();
-    const FVector End = Start + Camera->GetForwardVector() * 250.f;
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(Interact), false, this);
-    Query.AddIgnoredActor(CurrentWeapon);
-    FHitResult Hit;
-    if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_GameTraceChannel1, Query))
-    {
-        return nullptr;
-    }
-    // 交互体不挡开火射线，场景遮挡仍按可见性检查。
-    if (GetWorld()->LineTraceTestByChannel(Start, Hit.ImpactPoint, ECC_Visibility, Query))
-    {
-        return nullptr;
-    }
-    return Hit.GetActor();
+    return FMath::Clamp(MaxHealthUpgradeLimit - MaxHealth, 0.f, MaxHealthUpgradeAmount);
 }
 
 void AMyCharacter::GetShotView(FVector& OutLocation, FVector& OutDirection)
@@ -255,20 +240,6 @@ void AMyCharacter::Heal()
 	{
 		GetWorldTimerManager().ClearTimer(HealTimerHandle);
 	}
-}
-
-void AMyCharacter::Interact()
-{
-    if (!Economy->IsMatchInitialized() || IsDead())
-    {
-        return;
-    }
-    AActor* Target = FindInteractionTarget();
-    if (IsValid(Target))
-    {
-        Economy->TryInteract(*Target);
-    }
-    Economy->UpdatePrompt(Target);
 }
 
 // 将按当前状态缩放后的鼠标输入交给控制器。
@@ -380,6 +351,11 @@ void AMyCharacter::StartFire(const FInputActionValue& Value)
     }
 }
 
+void AMyCharacter::StartHealTimer()
+{
+    GetWorldTimerManager().SetTimer(HealTimerHandle, this, &AMyCharacter::Heal, HealRate, true, HealDelay);
+}
+
 // 立即停掉连发；本轮打过才安排结算，等本帧鼠标输入生效。
 void AMyCharacter::StopFire(const FInputActionValue& Value)
 {
@@ -432,14 +408,7 @@ float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
     {
         OnPlayerHit(ActualDamage);
 
-        GetWorldTimerManager().SetTimer(
-            HealTimerHandle,//返回句柄
-            this,//绑定对象
-            &AMyCharacter::Heal,//执行函数
-            HealRate,//射速
-            true,//looping
-			HealDelay//延迟
-        );
+        StartHealTimer();
     }
 
     return ActualDamage;
@@ -462,6 +431,19 @@ void AMyCharacter::ToggleAim(const FInputActionValue& Value)
 void AMyCharacter::ToggleRun(const FInputActionValue& Value)
 {
     bIsRunning = !bIsRunning;
+}
+
+bool AMyCharacter::TryUpgradeMaxHealth()
+{
+    const float Amount = GetMaxHealthUpgradeAmount();
+    if (IsDead() || Amount <= 0.f)
+    {
+        return false;
+    }
+
+    MaxHealth += Amount;
+    StartHealTimer();
+    return true;
 }
 
 //更新FOV

@@ -1,21 +1,16 @@
 #include "PlayerEconomyComponent.h"
 
-#include "AmmoSupplyPoint.h"
-#include "AWeaponBase.h"
 #include "BalanceWidget.h"
 #include "GameFramework/PlayerController.h"
 #include "MyCharacter.h"
-#include "ZombieEntryWindow.h"
-#include "ZombieRoundManager.h"
 
-void UPlayerEconomyComponent::InitializeMatch(AZombieRoundManager& Manager)
+void UPlayerEconomyComponent::InitializeMatch()
 {
 	AMyCharacter* Player = CastChecked<AMyCharacter>(GetOwner());
 	if (bInitialized || Player->IsDead())
 	{
 		return;
 	}
-	RoundManager = &Manager;
 	bInitialized = true;
 	Balance = InitialBalance;
 	Player->OnPlayerDeath.AddUObject(this, &UPlayerEconomyComponent::RemoveHUD);
@@ -39,104 +34,29 @@ void UPlayerEconomyComponent::CreateHUD(APlayerController* PC)
 	}
 }
 
-int32 UPlayerEconomyComponent::GetAmmoQuote(const AAmmoSupplyPoint& Point, FText& Prompt) const
+bool UPlayerEconomyComponent::CanAfford(int32 Price) const
 {
 	const AMyCharacter* Player = CastChecked<AMyCharacter>(GetOwner());
-	if (!bInitialized || Player->IsDead() || Point.Price <= 0 || Point.RoundsPerPack <= 0)
-	{
-		return 0;
-	}
-
-	const AWeaponBase* Weapon = Player->GetCurrentWeapon();
-	if (!IsValid(Weapon))
-	{
-		Prompt = NSLOCTEXT("Economy", "NoWeapon", "无有效武器");
-		return 0;
-	}
-	const int32 Amount = Weapon->GetSupplyAmount(Point.RoundsPerPack);
-	if (Amount <= 0)
-	{
-		Prompt = NSLOCTEXT("Economy", "Full", "备弹已满");
-		return 0;
-	}
-	const bool bAffordable = Balance >= Point.Price;
-	Prompt = FText::Format(bAffordable
-		? NSLOCTEXT("Economy", "Buy", "补充 {0} 发 · $ {1}")
-		: NSLOCTEXT("Economy", "Insufficient", "补充 {0} 发 · $ {1}（余额不足）"),
-		Amount, Point.Price);
-	return bAffordable ? Amount : 0;
+	return bInitialized && !Player->IsDead() && Price > 0 && Balance >= Price;
 }
 
-void UPlayerEconomyComponent::TryBuyAmmo(const AAmmoSupplyPoint& Point)
+bool UPlayerEconomyComponent::TryPurchase(int32 Price, TFunctionRef<bool()> Deliver)
 {
-	FText Prompt;
-	const int32 Amount = GetAmmoQuote(Point, Prompt);
-	if (Amount <= 0)
-	{
-		return;
-	}
-	AWeaponBase* Weapon = CastChecked<AMyCharacter>(GetOwner())->GetCurrentWeapon();
-	if (!Weapon->AddReserveAmmo(Amount))
-	{
-		return;
-	}
-
-	Balance -= Point.Price;
-	Weapon->OnAmmoChanged.Broadcast();
-	OnBalanceChanged.Broadcast(Balance);
-}
-
-bool UPlayerEconomyComponent::GetRepairQuote(const AZombieEntryWindow& Window, FText& Prompt) const
-{
-	if (!bInitialized || CastChecked<AMyCharacter>(GetOwner())->IsDead() || BoardRepairPrice <= 0)
+	if (bPurchaseInProgress || !CanAfford(Price))
 	{
 		return false;
 	}
-	if (!Window.CanRepairBoard(RoundManager.Get(), Prompt))
 	{
-		return false;
-	}
-	const bool bAffordable = Balance >= BoardRepairPrice;
-	Prompt = FText::Format(bAffordable
-		? NSLOCTEXT("Economy", "Repair", "修复 1 块木板 · $ {0}")
-		: NSLOCTEXT("Economy", "RepairInsufficient", "修复 1 块木板 · $ {0}（余额不足）"),
-		BoardRepairPrice);
-	return bAffordable;
-}
-
-void UPlayerEconomyComponent::TryInteract(AActor& Target)
-{
-	if (const AAmmoSupplyPoint* Point = Cast<AAmmoSupplyPoint>(&Target))
-	{
-		TryBuyAmmo(*Point);
-	}
-	else if (AZombieEntryWindow* Window = Cast<AZombieEntryWindow>(&Target))
-	{
-		FText Prompt;
-		if (GetRepairQuote(*Window, Prompt) && Window->TryRepairBoard(RoundManager.Get()))
+		TGuardValue<bool> Purchasing(bPurchaseInProgress, true);
+		if (!Deliver())
 		{
-			Balance -= BoardRepairPrice;
-			OnBalanceChanged.Broadcast(Balance);
+			return false;
 		}
+		Balance -= Price;
 	}
-}
 
-void UPlayerEconomyComponent::UpdatePrompt(const AActor* Target)
-{
-	if (!BalanceHUD)
-	{
-		return;
-	}
-	FText Prompt;
-	if (const AAmmoSupplyPoint* Point = Cast<AAmmoSupplyPoint>(Target))
-	{
-		GetAmmoQuote(*Point, Prompt);
-	}
-	else if (const AZombieEntryWindow* Window = Cast<AZombieEntryWindow>(Target))
-	{
-		GetRepairQuote(*Window, Prompt);
-	}
-	BalanceHUD->SetPrompt(Prompt);
+	OnBalanceChanged.Broadcast(Balance);
+	return true;
 }
 
 void UPlayerEconomyComponent::RewardKill()

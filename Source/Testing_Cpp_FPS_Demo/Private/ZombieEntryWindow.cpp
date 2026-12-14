@@ -4,8 +4,16 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
+#include "Kismet/GameplayStatics.h"
+#include "MyCharacter.h"
+#include "PlayerEconomyComponent.h"
 #include "ZombieCharacter.h"
 #include "ZombieRoundManager.h"
+
+namespace
+{
+	constexpr int32 BoardRepairPrice = 120;
+}
 
 AZombieEntryWindow::AZombieEntryWindow()
 {
@@ -28,11 +36,13 @@ void AZombieEntryWindow::BeginPlay()
 	Super::BeginPlay();
 	BoardActors.RemoveAll([](const AStaticMeshActor* Board) { return !IsValid(Board); });
 	RemainingBoards = BoardActors.Num();
+	RoundManager = Cast<AZombieRoundManager>(UGameplayStatics::GetActorOfClass(this, AZombieRoundManager::StaticClass()));
 }
 
-bool AZombieEntryWindow::CanRepairBoard(const AZombieRoundManager* Manager, FText& Prompt) const
+bool AZombieEntryWindow::CanRepairBoard(FText& Prompt) const
 {
-	if (!IsValid(Manager) || !Manager->IsPreparing())
+	const AZombieRoundManager* Manager = RoundManager.Get();
+	if (!Manager || !Manager->IsPreparing())
 	{
 		Prompt = NSLOCTEXT("Economy", "PreparingOnly", "仅准备期可修窗");
 		return false;
@@ -55,10 +65,40 @@ bool AZombieEntryWindow::CanRepairBoard(const AZombieRoundManager* Manager, FTex
 	return true;
 }
 
-bool AZombieEntryWindow::TryRepairBoard(const AZombieRoundManager* Manager)
+FText AZombieEntryWindow::GetInteractionPrompt(const AMyCharacter& Interactor) const
 {
 	FText Prompt;
-	if (!CanRepairBoard(Manager, Prompt))
+	GetRepairQuote(Interactor, Prompt);
+	return Prompt;
+}
+
+bool AZombieEntryWindow::GetRepairQuote(const AMyCharacter& Interactor, FText& Prompt) const
+{
+	const UPlayerEconomyComponent& Economy = *Interactor.GetEconomy();
+	if (!Economy.IsMatchInitialized() || Interactor.IsDead() || !CanRepairBoard(Prompt))
+	{
+		return false;
+	}
+
+	const bool bAffordable = Economy.CanAfford(BoardRepairPrice);
+	Prompt = FText::Format(bAffordable
+		? NSLOCTEXT("Economy", "Repair", "修复 1 块木板 · $ {0}")
+		: NSLOCTEXT("Economy", "RepairInsufficient", "修复 1 块木板 · $ {0}（余额不足）"),
+		BoardRepairPrice);
+	return bAffordable;
+}
+
+bool AZombieEntryWindow::TryInteract(AMyCharacter& Interactor)
+{
+	FText Prompt;
+	return GetRepairQuote(Interactor, Prompt)
+		&& Interactor.GetEconomy()->TryPurchase(BoardRepairPrice, [this] { return TryRepairBoard(); });
+}
+
+bool AZombieEntryWindow::TryRepairBoard()
+{
+	FText Prompt;
+	if (!CanRepairBoard(Prompt))
 	{
 		return false;
 	}

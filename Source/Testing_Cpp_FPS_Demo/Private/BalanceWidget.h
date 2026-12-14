@@ -12,7 +12,6 @@ class UBalanceWidget : public UUserWidget
 
 public:
 	void SetBalance(int64 Balance);
-	void SetPrompt(const FText& Text);
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -20,7 +19,4 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Label;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Prompt;
 };

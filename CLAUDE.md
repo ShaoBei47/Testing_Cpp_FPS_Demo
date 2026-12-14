@@ -63,3 +63,17 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+## Agent skills
+
+### Issue tracker
+
+需求和任务使用本地 Markdown，存放在 `.scratch/<feature-slug>/`。见 [任务跟踪](docs/agents/issue-tracker.md)。
+
+### Triage labels
+
+使用技能默认的五个分诊标签。见 [分诊标签](docs/agents/triage-labels.md)。
+
+### Domain docs
+
+项目采用单一上下文，术语见根目录 `GLOSSARY.md`，架构决策见 `docs/adr/`。见 [领域文档](docs/agents/domain.md)。

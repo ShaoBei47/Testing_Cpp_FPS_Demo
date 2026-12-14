@@ -7,6 +7,7 @@
 
 class AWeaponBase;
 class UPlayerEconomyComponent;
+class UPlayerInteractionComponent;
 class USpringArmComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
@@ -44,6 +45,8 @@ public:
 	void ApplyRecoil(float PitchRecoil, float YawRecoil);
 	AWeaponBase* GetCurrentWeapon() const { return CurrentWeapon; }
 	UPlayerEconomyComponent* GetEconomy() const { return Economy; }
+	const UCameraComponent* GetFirstPersonCamera() const { return Camera; }
+	float GetMaxHealthUpgradeAmount() const;
 
 	//武器射击时获取射击方向的接口
 	void GetShotView(FVector& OutLocation, FVector& OutDirection);
@@ -63,6 +66,7 @@ public:
 
 	//受伤
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
+	bool TryUpgradeMaxHealth();
 
 	// 玩家生命首次归零时广播。
 	FPlayerDeath OnPlayerDeath;
@@ -240,18 +244,20 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Economy")
 	TObjectPtr<UPlayerEconomyComponent> Economy;
 
+	UPROPERTY(VisibleAnywhere, Category = "Interaction")
+	TObjectPtr<UPlayerInteractionComponent> Interaction;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> WeaponUI;
 
-	AActor* FindInteractionTarget() const;
 
 	// 合成实际可见的视角，供记录基准、停火结算和画面更新共用。
 	FRotator GetRecoilViewRotation(const FRotator& ControlRotation) const;
 
-	void Interact();
 
 	// 停火后只算一次垂直回正量，同时保留停火时的水平朝向。
 	void SettleRecoilRecovery();
+	void StartHealTimer();
 
 	// 本帧鼠标输入生效后处理待结算状态，或逐帧衰减垂直偏移。
 	void UpdateRecoilRecovery(float DeltaTime);

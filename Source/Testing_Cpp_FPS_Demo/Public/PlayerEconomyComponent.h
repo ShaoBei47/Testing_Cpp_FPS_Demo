@@ -2,11 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Templates/Function.h"
 #include "PlayerEconomyComponent.generated.h"
 
-class AAmmoSupplyPoint;
-class AZombieEntryWindow;
-class AZombieRoundManager;
 class UBalanceWidget;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FBalanceChanged, int64);
@@ -17,11 +15,12 @@ class TESTING_CPP_FPS_DEMO_API UPlayerEconomyComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
-	void InitializeMatch(AZombieRoundManager& Manager);
+	bool CanAfford(int32 Price) const;
+	void InitializeMatch();
 	void RewardKill();
 	bool IsMatchInitialized() const { return bInitialized; }
-	void UpdatePrompt(const AActor* Target);
-	void TryInteract(AActor& Target);
+	// Deliver 只提交资源，余额与资源都写入后再通知 HUD。
+	bool TryPurchase(int32 Price, TFunctionRef<bool()> Deliver);
 	FBalanceChanged OnBalanceChanged;
 
 protected:
@@ -29,15 +28,7 @@ protected:
 
 private:
 	void CreateHUD(APlayerController* PC);
-	int32 GetAmmoQuote(const AAmmoSupplyPoint& Point, FText& Prompt) const;
-	bool GetRepairQuote(const AZombieEntryWindow& Window, FText& Prompt) const;
 	void RemoveHUD();
-	void TryBuyAmmo(const AAmmoSupplyPoint& Point);
-
-	TWeakObjectPtr<AZombieRoundManager> RoundManager;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Economy", meta = (ClampMin = "1"))
-	int32 BoardRepairPrice = 50;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Economy", meta = (ClampMin = "0"))
 	int32 InitialBalance = 100;
@@ -52,4 +43,5 @@ private:
 	TObjectPtr<UBalanceWidget> BalanceHUD;
 
 	bool bInitialized = false;
+	bool bPurchaseInProgress = false;
 };

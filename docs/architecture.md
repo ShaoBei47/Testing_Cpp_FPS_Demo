@@ -9,7 +9,8 @@
 | 游戏启动 | 游戏默认地图和编辑器启动地图均为维修站白盒关卡。默认 GameMode 由项目配置指定。 | [DefaultEngine.ini](../Config/DefaultEngine.ini) · [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [BP_FPSGameMode](../Content/BP_FPSGameMode.uasset) |
 | 维修站白盒 | 玩家出生在主维修车间。六个室内空间组成两条回路，机电间另有直通车间的捷径。回合管理器在五个室外点轮转生成僵尸，复用现有选窗、拆板和翻窗流程。 | [L_ServiceDepot_Whitebox](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) · [僵尸回合](modules/zombie-rounds.md) |
 | 僵尸回合 | 关卡管理器控制准备期、刷怪间隔、在场上限和清场推进。玩家死亡立即取消回合调度。 | [ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) |
-| 本局余额、购弹与修窗 | 维修站回合管理器初始化玩家经济组件。登记僵尸的首次死亡按致死归属发奖，余额跨回合保留。角色复查 E 键交互目标，经济组件在武器交付备弹或窗口恢复一块板后扣款。开波保留弹量，死亡移除经济 HUD，重载重新初始化。 | [玩家经济](modules/player-economy.md) · [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) |
+| 玩家交互 | 角色绑定 E 键并转发给玩家交互组件。组件检测目标和遮挡，通过统一 C++ 接口更新提示、发起交互。关卡目标实现自己的交互规则。 | [交互架构](adr/0002-interaction-ownership.md) · [PlayerInteractionComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerInteractionComponent.cpp) |
+| 本局余额与交易 | 维修站回合管理器初始化玩家经济组件。登记僵尸的首次死亡按致死归属发奖，余额跨回合保留。付费目标通过通用交易入口交付资源，成功后由经济组件扣款。开波保留弹量，死亡移除余额控件，重载重新初始化。 | [玩家经济](modules/player-economy.md) · [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) |
 | 僵尸 AI | `ST_Zombie` 编排窗外入侵和室内近战。Controller 负责目标感知与导航数据，敌人角色执行动作，窗口管理木板和使用权。 | [僵尸 StateTree](#僵尸-statetree) |
 | 角色与输入 | `AMyCharacter` 注册 `FPSInput`、生成初始武器并挂到手臂上。每帧更新相机和手臂朝向、角色状态、移动速度及 FOV。 | `BeginPlay()`、`SetupPlayerInputComponent()`、`Tick()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [BP_MyCharacter](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [FPSInput](../Content/Input/FPSInput.uasset) |
 | 开火输入 | 项目中的可开火武器都继承 `AWeaponBase`。角色按下开火时检查角色状态和 `CurrentWeapon->CanFire()`，通过后直接调用 `StartWeaponFire()`。松开或取消时调用 `StopWeaponFire()`。 | `SpawnWeapon()`、`StartFire()`、`StopFire()`，[MyCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [AWeaponBase.cpp](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) |
@@ -37,7 +38,7 @@
 ## 武器 UI
 
 - `AMyCharacter::BeginPlay()` 先生成并挂接初始武器，再为已有的本地 `PlayerController` 从 `WeaponUIClass` 创建 `UUserWidget` 并调用 `AddToPlayerScreen()`。角色持有 Widget 实例，`EndPlay()` 调用 `RemoveFromParent()`。`BP_MyCharacter` 将类配置为 `UI_WeaponUI`。 [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [UMG 依赖](../Source/Testing_Cpp_FPS_Demo/Testing_Cpp_FPS_Demo.Build.cs)
-- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。购弹由经济组件在备弹和余额提交后广播同一弹量事件。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset)
+- `AWeaponBase` 按实例保存弹匣余弹 `CurrentAmmo` 与备弹 `TotalAmmo`。`FireOneShot()` 扣弹后广播 `OnAmmoChanged`，`ApplyReload()` 在插入通知到达、两项弹量写完后广播。`WeaponIconTexture` 在武器蓝图的类默认值中配置。弹药补给点在备弹和余额提交后广播同一弹量事件。 [武器实现](../Source/Testing_Cpp_FPS_Demo/Private/AWeaponBase.cpp) · [BP_VIRTUS](../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset)
 - `UI_WeaponUI::Construct` 从拥有者 Pawn 的 `CurrentWeapon` 取初始引用。`SetWeapon()` 解除旧武器的订阅，将 `RefreshAmmo` 绑定到新武器的 `OnAmmoChanged`，并立即刷新显示。武器无效时折叠控件，武器有效但缺少纹理时只折叠图标。将来接入切枪与丢弃时，装备入口应先停止旧枪连发，再更新 `CurrentWeapon`，把新武器或空引用交给 `SetWeapon()`。 [Widget 蓝图](../Content/UI/UI_WeaponUI.uasset)
 
 ## 玩家血量 UI
@@ -47,13 +48,13 @@
 
 ## 玩家死亡与暂停
 
-- 单人维修站中，`OnPlayerDeath` 通知回合管理器进入 `Lost` 并取消调度。`AMyCharacter::Die()` 移除泛血与武器 UI，清除回血计时器，禁用移动与角色输入，随后调用角色蓝图的 `PlayDeathEffect`。蓝图复用 `RemoveHealthUI()` 移除血量控件并清空引用，再调用 `Set Game Paused(true)` 暂停世界。[角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [回合管理器](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp)
+- 单人维修站中，`OnPlayerDeath` 通知回合管理器进入 `Lost` 并取消调度。经济组件移除余额控件，玩家交互组件移除提示控件。经济组件在发奖和交易时检查玩家存活状态。`AMyCharacter::Die()` 移除泛血与武器 UI，清除回血计时器，禁用移动与角色输入，随后调用角色蓝图的 `PlayDeathEffect`。蓝图复用 `RemoveHealthUI()` 移除血量控件并清空引用，再调用 `Set Game Paused(true)` 暂停世界。[角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp) · [回合管理器](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) · [经济组件](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp)
 - 暂停前允许 `DeadCameraFall` 在暂停时更新，并开启本地控制器的 `Should Perform Full Tick When Paused`，供倒地镜头与相机淡出使用。死亡菜单接收 UI 输入，重生按钮重载当前关卡。[角色蓝图](../Content/BluePrint/Player/BP_MyCharacter.uasset) · [死亡菜单](../Content/UI/UI_DeathUI.uasset)
 
 ## 玩家受伤反馈
 
 - `AMyCharacter::TakeDamage()` 结算实际扣血。非致死且发生扣血时发出蓝图事件 `OnPlayerHit(ActualDamage)`。致死时先置零血量并标记死亡，再广播 `OnPlayerDeath`、执行 `Die()` 并直接返回实际伤害。致死一击跳过泛血与抖动共用的 `OnPlayerHit`。[角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
-- 呼吸回血由 `AMyCharacter` 管理。每次非致死的有效扣血都重设同一个循环定时器 `HealTimerHandle`，等待 `HealDelay`（默认 `5 s`）后第一次运行 `Heal()`，之后每隔 `HealRate`（默认 `0.5 s`）恢复 `HealAmount`（默认 `25 HP`）。生命到达 `MaxHealth` 的当次、角色死亡和 `EndPlay()` 都会清除该计时器。[角色声明](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h) · [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
+- 呼吸回血由 `AMyCharacter` 管理。每次非致死的有效扣血或成功购买血量上限都会重设同一个循环定时器 `HealTimerHandle`，等待 `HealDelay`（默认 `5 s`）后第一次运行 `Heal()`，之后每隔 `HealRate`（默认 `0.5 s`）恢复 `HealAmount`（默认 `25 HP`）。生命到达 `MaxHealth` 的当次、角色死亡和 `EndPlay()` 都会清除该计时器。[角色声明](../Source/Testing_Cpp_FPS_Demo/Public/MyCharacter.h) · [角色实现](../Source/Testing_Cpp_FPS_Demo/Private/MyCharacter.cpp)
 - `BeginPlay()` 为本地玩家创建 `BloodUIClass` 指定的控件并持有 `BloodUI`，`EndPlay()` 移除。角色蓝图在本地受击事件里分开通知泛血和抖动。`UI_BloodUI` 停止旧淡出、设置 `Blood=0.4`，再以角色的 `HealDelay` 单独安排淡出。[受击表现蓝图](modules/player-hit-feedback-blueprints.md) · [泛血控件](../Content/UI/UI_BloodUI.uasset)
 - `BP_PlayerHitCameraShake` 的 Perlin 模式提供晃动波形。角色蓝图的 `TL_HitShake` 控制时长和强度，`FinishHitShake` 停止实例后解锁。播放期间的有效受击仍刷新泛血，抖动请求直接跳过，结束后的下一次受击才重新播放。相机管理器把偏移施加于最终画面，`GetShotView()` 仍使用相机组件位置、控制器朝向和后坐力计算射线。[抖动资产](../Content/BluePrint/Effects/BP_PlayerHitCameraShake.uasset) · [抖动规则](modules/player-hit-camera-shake.md)
 

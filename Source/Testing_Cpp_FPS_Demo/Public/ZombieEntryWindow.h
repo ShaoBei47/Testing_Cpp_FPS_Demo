@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Interactable.h"
 #include "ZombieEntryWindow.generated.h"
 
 class AStaticMeshActor;
@@ -9,7 +10,7 @@ class AZombieCharacter;
 class AZombieRoundManager;
 
 UCLASS()
-class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor
+class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor, public IInteractable
 {
 	GENERATED_BODY()
 
@@ -27,13 +28,17 @@ public:
 	void Release(const AZombieCharacter* Zombie);
 	bool TryRemoveBoard(const AZombieCharacter* Zombie);
 
-	bool CanRepairBoard(const AZombieRoundManager* Manager, FText& Prompt) const;
-	bool TryRepairBoard(const AZombieRoundManager* Manager);
+	virtual FText GetInteractionPrompt(const AMyCharacter& Interactor) const override;
+	virtual bool TryInteract(AMyCharacter& Interactor) override;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	bool CanRepairBoard(FText& Prompt) const;
+	bool GetRepairQuote(const AMyCharacter& Interactor, FText& Prompt) const;
+	bool TryRepairBoard();
+
 	UPROPERTY(EditInstanceOnly, Category = "Window")
 	TArray<TObjectPtr<AStaticMeshActor>> BoardActors;
 
@@ -57,4 +62,5 @@ private:
 
 	// 当前持有窗口使用权的僵尸。
 	TWeakObjectPtr<AZombieCharacter> User;
+	TWeakObjectPtr<AZombieRoundManager> RoundManager;
 };
