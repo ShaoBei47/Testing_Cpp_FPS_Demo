@@ -4,7 +4,7 @@ Status: ready-for-human
 
 ## Parent
 
-[维修站单局经济系统 PRD](../PRD.md) · 用户故事 6、13、18–26
+维修站单局经济系统 · [来源 Issue #1](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/issues/1) · 本地需求文档 `../PRD.md`（未入库） · 用户故事 6、13、18–26
 
 ## What to build
 
