@@ -1,6 +1,6 @@
 # 03 准备期修窗
 
-Status: pending-manual-verification
+Status: ready-for-human
 
 ## Parent
 
@@ -23,8 +23,11 @@ Status: pending-manual-verification
 
 - [02 弹药补给点与付费购弹](./02-ammo-supply.md)
 
-## 2026-12-14 验收记录
+## Comments
+
+### 2026-12-14 验收记录
 
 - 前五项通过。Win64 Development Editor 和维修站离屏有渲染 PIE 证据见 `Saved/Logs/RepairPIEBuild.txt`、`Saved/Logs/RepairPIE.log`。五窗完整时拒绝，Loading 被真实僵尸拆空后仍提示。准备期长按 E 20 帧，0 → 1 板、250 → 200，原板可见且恢复碰撞。刷怪首帧仍有旧报价时按 E 未成交，随后僵尸重新拆板并翻窗入室。
 - 逐板恢复到 2 块，余额 50 修满后为 0。余额 30、越距、背向、隔墙、木板状态不一致和死亡分别拒绝。共用 E 购弹 150 → 30、30/210 → 30/240。临时条件仅作用于 PIE 实例。
 - 第六项部分通过。旧测试图拆三板并翻窗落地。后台广播重生按钮 OnClicked 后五窗各恢复三块可见、有碰撞的板。待手测在维修站等僵尸拆板后死亡，鼠标左键单击「重新开始」，回到原窗确认三块木板和「木板已满」提示。
+- 审查后已修复组件自身禁用碰撞仍可成交的问题。复编和离屏有渲染 PIE 通过，见 `Saved/Logs/RepairReviewBuild.txt`、`Saved/Logs/RepairReview.log`。组件禁用碰撞或不可见时均保持 0 板和 250。余额恰好 50 时从空窗修到一板，余额归零，再按拒绝。仅待第六项实体点击。

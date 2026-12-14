@@ -2,6 +2,7 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "ZombieCharacter.h"
 #include "ZombieRoundManager.h"
@@ -42,7 +43,11 @@ bool AZombieEntryWindow::CanRepairBoard(const AZombieRoundManager* Manager, FTex
 		return false;
 	}
 	const AStaticMeshActor* Board = BoardActors[RemainingBoards];
-	if (User.IsValid() || !IsValid(Board) || !Board->IsHidden() || Board->GetActorEnableCollision())
+	const UStaticMeshComponent* Mesh = IsValid(Board) ? Board->GetStaticMeshComponent() : nullptr;
+	// 拆板只关闭 Actor 碰撞，检查组件原有配置时忽略这个开关。
+	if (User.IsValid() || !IsValid(Mesh) || !Board->IsHidden() || Board->GetActorEnableCollision()
+		|| !Mesh->GetStaticMesh() || !Mesh->GetVisibleFlag() || Mesh->bHiddenInGame
+		|| Mesh->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision)
 	{
 		Prompt = NSLOCTEXT("Economy", "CannotRepair", "木板无法修复");
 		return false;
