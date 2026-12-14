@@ -1,6 +1,6 @@
 # 维修站单局经济系统设计
 
-设计范围为单人维修站。系统以击杀奖励为收入，以修窗和购弹为支出。维修站已接入余额、击杀奖励、购弹和准备期修窗。十回合平衡留给 Issue 04。
+设计范围为单人维修站。系统以击杀奖励为收入，以修窗和购弹为支出。维修站已接入余额、击杀奖励、购弹和准备期修窗。正式配置与实测边界见[十回合经济验收](../guides/economy-balance.md)。
 
 ## 局内规则
 
@@ -16,7 +16,7 @@
 
 | 模块 | 接入与职责 |
 | --- | --- |
-| [UPlayerEconomyComponent](../../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) | `AMyCharacter` 创建原生子对象。可在 `BP_MyCharacter` 的 Economy 组件默认值调整 Initial Balance（100）、Kill Reward（50）和 Board Repair Price（单板暂定 50）。回合管理器等玩家和初始武器就绪后调用一次 `InitializeMatch(*this)`。没有管理器的旧地图不初始化。组件提供蓝图只读 `Balance` 和原生 `OnBalanceChanged`，在玩家死亡时移除 HUD，退出时解除绑定。 |
+| [UPlayerEconomyComponent](../../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) | `AMyCharacter` 创建原生子对象。可在 `BP_MyCharacter` 的 Economy 组件默认值调整 Initial Balance（100）、Kill Reward（35）和 Board Repair Price（120）。后两项由角色蓝图覆盖，原生默认仍为 50。回合管理器等玩家和初始武器就绪后调用一次 `InitializeMatch(*this)`。没有管理器的旧地图不初始化。组件提供蓝图只读 `Balance` 和原生 `OnBalanceChanged`，在玩家死亡时移除 HUD，退出时解除绑定。 |
 | [AAmmoSupplyPoint](../../Source/Testing_Cpp_FPS_Demo/Private/AmmoSupplyPoint.cpp) | 关卡内的实体购弹点，配置每份价格与发数，提供交互目标。交互请求携带补给点，由经济组件读取其报价并调用当前武器交付。 |
 | `AMyCharacter` 与 [IA_Interact](../../Content/Input/IA_Interact.uasset) | 复用 Enhanced Input，单次按下发起一次交互。角色按第一人称视线选择近距离可见的补给点或窗口，按键时复核目标。补给点使用交互专用查询，保留场景遮挡，交互碰撞体忽略角色和现有开火射线。 |
 | 经济 HUD（原生 UMG） | [UBalanceWidget](../../Source/Testing_Cpp_FPS_Demo/Private/BalanceWidget.cpp) 在组件初始化时创建，订阅余额变更。同一控件显示交互报价或拒绝原因。沿用角色 HUD 的清理时机，在死亡和 `EndPlay` 时移除。现有武器 UI 继续接收 `OnAmmoChanged`。 |
@@ -34,7 +34,7 @@
 
 ### 补给点配置与验收
 
-- 从维修站出生点转身，面向隔墙上的 AMMO。大纲中选 `Encounter / Ammo Supply`，在 Supply 调整 `Price`（120）和 `Rounds Per Pack`（30）。当前数值用于验证规则。
+- 从维修站出生点转身，面向隔墙上的 AMMO。大纲中选 `Encounter / Ammo Supply`，在 Supply 调整 `Price`（120）和 `Rounds Per Pack`（30）。单板与一份备弹同价。首杀后余额为 135，可买一份。
 - [BP_VIRTUS](../../Content/BluePrint/Weapon/VIRTUS/BP_VIRTUS.uasset) 默认弹匣 30、备弹 210、`Max Reserve Ammo` 300。武器开局把有效上限提高到至少能容纳初始备弹。只有原有[插入通知](../adr/0001-reload-ammo-timing.md)把备弹转入弹匣。
 - [FPSInput](../../Content/Input/FPSInput.uasset) 将 E 映射到 `IA_Interact`，仅绑定 `Started`。按键标签统一写在 `UBalanceWidget::SetPrompt()`，更换映射时同步修改。角色每帧沿第一人称相机前方查找 250 cm 内的交互体，按下时重新查询。`Interact` 通道使用 `ECC_GameTraceChannel1`，命中后检查到命中点的 Visibility 遮挡。旧图不初始化经济，也不查询。
 - `GetAmmoQuote()` 同时用于预览和提交。验证范围见[交接](../handoff.md)。
@@ -60,4 +60,4 @@
 | 1. 接入余额、击杀奖励和回合改动 | Development Editor 构建通过。核对普通击杀只发一次、场景击杀只计回合、销毁分支去重和跨回合保留。 |
 | 2. 交互、购弹与修窗已接入 | 在维修站用有渲染 PIE 跑两个短回合。拆掉多块板后，准备期每次交互只恢复一块，恢复后下一波僵尸仍能拆板和翻窗。战斗中修窗、满窗、余额不足时资源与余额均保持原值。准备期和刷怪中都可购弹，接近上限按整份收费，满备弹拒绝交易。检查视线遮挡、提示显示和武器 HUD 刷新。 |
 | 3. 验证失败与重开 | 覆盖零弹且买不起、玩家死亡后交易关闭、实际点击重生。新局应恢复初始余额、开局弹药和地图木板，正常创建 HUD。 |
-| 4. 复验十回合收支 | 记录每波结束的弹量与余额、修窗和购弹次数、首次断弹时点。按实际命中率检查开局是否能赚到首份购弹费用，以及后半局是否仍有修窗和购弹的取舍。配置最终数值后复测。 |
+| 4. 复验十回合收支 | 记录每波结束的弹量与余额、修窗和购弹次数、首次断弹时点。按实际命中率检查开局是否能赚到首份购弹费用，以及后半局是否仍有修窗和购弹的取舍。[基线与调整后逐波账目](../guides/economy-balance.md)包含实测命中率与不同命中率下的预算。 |

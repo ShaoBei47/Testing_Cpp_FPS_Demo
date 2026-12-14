@@ -66,6 +66,7 @@
 
 ## 模块文档
 
+- [玩家经济](modules/player-economy.md)说明角色蓝图、补给点与武器的配置归属。[十回合经济验收](guides/economy-balance.md)记录正式地图的逐波收支与验证边界。
 - [后坐力回正](modules/recoil-recovery.md)说明状态切换、停火结算、回正边界和验收用例。
 - [换弹设计与接线](adr/0001-reload-ammo-timing.md)记录弹量语义、蒙太奇与通知职责、开火衔接规则及验收用例。
 
