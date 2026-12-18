@@ -72,7 +72,7 @@ Root
 
 > 拆板任务启动挥击蒙太奇。动画的 `AN_ZombieBoardImpact` 通知在命中时调用 `CommitWindowBoardStrike(Animation)`，角色校验通知来自配置的蒙太奇，且这次挥击还有一次待结算机会。窗口再校验调用者持有使用权，才扣一块板，并隐藏该板、关闭碰撞。板数为零且最后一挥播放结束，任务才成功，然后回到 `Check Window` 再检查落点。 [拆板通知](../../Content/BluePrint/AnimNotify/AN_ZombieBoardImpact.uasset) · [角色结算](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp) · [窗口结算](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp)
 
-**追问：只播翻窗动画能算跨过去了吗？** `BeginWindowVault()` 要求已取得使用权、木板已清空、落点能通过导航与胶囊空间检查，并且能对齐起跳位置、播放 V3 蒙太奇。动画给出姿势和水平运动进度，C++ 带碰撞扫掠推进胶囊，并在落地前再检查一次。默认落点仅被玩家 0 阻挡时会尝试两侧的可用落点。动画中断、胶囊受阻或最终落点被占用都会让翻窗任务失败，活动中的翻窗会执行退回窗外、恢复行走和释放窗口的清理。 [翻窗实现](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
+**追问：只播翻窗动画能算跨过去了吗？** `BeginWindowVault()` 要求已取得使用权、木板已清空、落点能通过导航与胶囊空间检查，并且能对齐翻窗起点、播放角色配置的翻窗蒙太奇。动画给出姿势和水平运动进度，C++ 带碰撞扫掠推进胶囊，并在落地前再检查一次。默认落点仅被玩家 0 阻挡时会尝试两侧的可用落点。动画中断、胶囊受阻或最终落点被占用都会让翻窗任务失败，活动中的翻窗会执行退回窗外、恢复行走和释放窗口的清理。 [翻窗实现](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
 
 ## 5. 面试官：落地后如何重新决策？玩家躲到墙后呢？
 
