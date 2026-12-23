@@ -2,7 +2,7 @@
 
 ## 1. 面试官：先用一分钟讲清楚僵尸 AI 怎么运转
 
-> 项目用 UE 的 StateTree 做决策。室外僵尸先按 NavMesh 上的完整路径选窗，走到窗前再申请窗口使用权。有木板就逐块拆，拆完重新检查窗口，确认能落地才翻。翻窗成功后，角色恢复行走，状态树先进入室内 `Idle`，随后根据玩家距离和遮挡切换到追击或近战。StateTree 管状态和切换，C++ Controller 管感知、目标和候选窗口，角色执行动作和伤害判定，窗口自己维护木板和唯一使用者。
+> 项目用 UE 的 StateTree 做决策。室外僵尸先按 NavMesh 上的完整路径选窗，选中后加入该窗，走到窗前再检查木板和落点。有木板就逐块拆，拆完重新检查窗口，确认能落地才翻。翻窗成功后，角色恢复行走，状态树先进入室内 `Idle`，随后根据玩家距离和遮挡切换到追击或近战。StateTree 管状态和切换，C++ Controller 管感知、目标和候选窗口，角色执行动作和伤害判定，窗口自己维护木板和共享该窗的僵尸。
 
 | 面试官追问 | 负责的模块 |
 | --- | --- |
@@ -66,13 +66,13 @@ Root
 
 **追问：接近点就是窗中心吗？** 窗口提供几个局部坐标并转成世界坐标。有板时选窗和移动共用 `OutsideBoardStrike`，空窗用 `OutsideApproach`。接近任务相应使用 `3 cm` 或 `15 cm` 的到达容差。实际翻窗再用独立的 `OutsideVaultStart` 和 `InsideLanding`。把站位和翻窗起止点分别配置，可以让导航目标适配攻击动作和窗口朝向。 [窗口坐标](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [接近任务](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
 
-**追问：走不动、窗口被抢或落点被挡怎么办？** 选窗只是挑一个值得尝试的候选。接近失败、到达后拿不到使用权、拆板失败或翻窗失败，都会进入 `Reject Window`。它将窗口加入本轮排除列表，再从剩余候选重选。当前没有完整路径可用时，才等 1 秒、清列表并再试。因此一扇窗暂时失败后，条件改善时仍有机会被选中。 [选窗与释放](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [检查、排除和等待任务](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
+**追问：走不动、落点被挡怎么办？** 起跳前没有空位时持续等待。接近失败、拆板失败或翻窗失败，都会进入 `Reject Window`。它将窗口加入本轮排除列表，再从剩余候选重选。当前没有完整路径可用时，才等 1 秒、清列表并再试。因此一扇窗暂时失败后，条件改善时仍有机会被选中。 [选窗与释放](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [检查、排除和等待任务](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
 
 ## 4. 面试官：拆板和翻窗的成功分别怎么判断？
 
 > 拆板任务启动挥击蒙太奇。动画的 `AN_ZombieBoardImpact` 通知在命中时调用 `CommitWindowBoardStrike(Animation)`，角色校验通知来自配置的蒙太奇，且这次挥击还有一次待结算机会。窗口再校验调用者持有使用权，才扣一块板，并隐藏该板、关闭碰撞。板数为零且最后一挥播放结束，任务才成功，然后回到 `Check Window` 再检查落点。 [拆板通知](../../Content/BluePrint/AnimNotify/AN_ZombieBoardImpact.uasset) · [角色结算](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp) · [窗口结算](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp)
 
-**追问：只播翻窗动画能算跨过去了吗？** `BeginWindowVault()` 要求已取得使用权、木板已清空、落点能通过导航与胶囊空间检查，并且能对齐翻窗起点、播放角色配置的翻窗蒙太奇。动画给出姿势和水平运动进度，C++ 带碰撞扫掠推进胶囊，并在落地前再检查一次。默认落点仅被玩家 0 阻挡时会尝试两侧的可用落点。动画中断、胶囊受阻或最终落点被占用都会让翻窗任务失败，活动中的翻窗会执行退回窗外、恢复行走和释放窗口的清理。 [翻窗实现](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
+**追问：只播翻窗动画能算跨过去了吗？** `BeginWindowVault()` 要求已取得使用权、木板已清空、落点能通过导航与胶囊空间检查，并且能对齐翻窗起点、播放角色配置的翻窗蒙太奇。动画给出姿势和水平运动进度，C++ 带碰撞扫掠推进胶囊，并在落地前再检查一次。默认落点被占用或预留时会尝试两侧的可用落点。动画中断、胶囊受阻或最终落点被占用都会让翻窗任务失败，活动中的翻窗会执行退回窗外、恢复行走和释放窗口的清理。 [翻窗实现](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp)
 
 ## 5. 面试官：落地后如何重新决策？玩家躲到墙后呢？
 
@@ -82,20 +82,20 @@ Root
 
 ## 6. 面试官：两个僵尸同时挤到一扇窗，谁能翻？
 
-> 两只僵尸都可能选中同一扇窗，因为 `SelectWindow()` 按路径选候选，到了 `Check Window` 才会调用 `TryClaim()`。窗口有一个弱引用 `User`。已有其他有效使用者时，申请失败。原使用者重新申请允许成功，所以同一只僵尸拆完板回到 `Check Window` 时可以继续翻。没抢到的那只进入 `Reject Window`，尝试其他窗口，候选用尽就等 1 秒再搜。释放也要验证调用者是使用者，所以抢输的一方清理自己的候选时无法释放赢家的使用权。 [申请与释放](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [检查与重试](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
+> 两只都可以翻。`SelectWindow()` 根据完整路径选择最近的窗，并调用 `Join()`。同窗僵尸从接近到翻越期间互相忽略移动碰撞。每次有效命中最多移除一块木板，最后一块只结算一次。各自挥击结束后再检查落点。 [加入与释放](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) · [窗口检查](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
 
 **追问：使用者中途死了怎么办？** 翻窗任务的 `ExitState()` 会取消仍在进行的动作并释放窗口。角色死亡时停止移动并脱离 Controller，Controller 在 `OnUnPossess()` 时停止 StateTree 并释放窗口，`EndPlay()` 也有释放路径。木板数存在窗口上，已经移除的木板会保留拆除结果。 [死亡与清理](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp) · [Controller 清理](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp)
 
-**追问：互斥能解决扎堆、公平性和吞吐量吗？** 当前互斥保证同一扇窗一次只有一个有效使用者。多个僵尸仍可能先走向同一个接近点，等待和重试也没有 FIFO 顺序。已有五只僵尸从五扇窗入侵的记录，同一扇窗的多只存活僵尸争用仍待专项验证。若设计目标是减少扎堆，可以让选窗时参考占用状态和预计等待时间，再在真正进窗前复核。若设计目标是唯一入口的公平通行，可以给窗口配置队列和等待站位，并覆盖死亡、离队和落点阻塞后的交接。 [当前验证范围](../handoff.md#排查结论与后续工作)
+**追问：一扇窗能同时翻几只？** 当前检查中心和左右两个落点，最多三只同时翻越。已开始翻越的僵尸预留各自的落点，地形、玩家或其他角色也会减少可用位置。满位时留在窗外重新检查，空位释放后再起跳，不保证先到先翻。
 
 ## 7. 面试官：Selector 和 Sequence 应该怎么分层？
 
 | 节点 | 子节点从左到右执行 | 用本项目举例 |
 | --- | --- | --- |
 | `Selector` | 一个子节点成功就成功，失败才尝试下一个，全部失败才失败。 | 室内有多个可选行为，可以按近战、追击、搜索、待机的优先级尝试。 |
-| `Sequence` | 一个子节点失败就失败，成功才继续，全部成功才成功。 | 入侵有明确前置步骤，选窗、走到窗边、申请使用权都成功后才能继续。 |
+| `Sequence` | 一个子节点失败就失败，成功才继续，全部成功才成功。 | 入侵有明确前置步骤，选窗、走到窗边、检查窗口都成功后才能继续。 |
 
-子任务还在运行时，父复合节点会等待其结果，直到任务完成或被中断。UE 行为树可用 Decorator 控制分支进入，也可用 `Observer Aborts` 在被观察条件变化时中断分支。StateTree 的 `TrySelectChildrenInOrder` 负责按顺序选择可进入的子状态。当前项目的选窗、走过去和申请窗口使用权，是靠各自状态的成功或失败转移串起来的。 [Epic 行为树复合节点](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-behavior-tree-node-reference-composites) · [Epic 行为树概览](https://dev.epicgames.com/documentation/en-us/unreal-engine/behavior-tree-in-unreal-engine---overview) · [Epic StateTree 状态选择](https://dev.epicgames.com/documentation/en-us/unreal-engine/statetree-selectors-overview)
+子任务还在运行时，父复合节点会等待其结果，直到任务完成或被中断。UE 行为树可用 Decorator 控制分支进入，也可用 `Observer Aborts` 在被观察条件变化时中断分支。StateTree 的 `TrySelectChildrenInOrder` 负责按顺序选择可进入的子状态。当前项目的选窗、走过去和检查窗口，是靠各自状态的成功或失败转移串起来的。 [Epic 行为树复合节点](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-behavior-tree-node-reference-composites) · [Epic 行为树概览](https://dev.epicgames.com/documentation/en-us/unreal-engine/behavior-tree-in-unreal-engine---overview) · [Epic StateTree 状态选择](https://dev.epicgames.com/documentation/en-us/unreal-engine/statetree-selectors-overview)
 
 **追问：为什么这个项目选 StateTree？** 因为入侵是有明确阶段的流程。拆板或翻窗可能持续多帧，每一步都有成功和失败出口，跨窗还要做退出清理。用显式转移，打开资产就能沿着连线找出「拆完板回哪」「翻窗失败退到哪」「什么时候进入室内」。如果核心需求变成在多个可随时打断的行为之间按优先级抢占，行为树的 Selector 和 Decorator 也很合适。 [Epic StateTree 概览](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-state-tree-in-unreal-engine) · [Epic 行为树装饰器](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-behavior-tree-node-reference-decorators)
 
@@ -113,7 +113,7 @@ Root
       ├─ 入侵 Sequence
       │  ├─ 选窗并写入 SelectedWindow
       │  ├─ Move To(WindowApproach)
-      │  ├─ 抵达后检查并申请使用权
+      │  ├─ 抵达后检查木板和落点
       │  ├─ Selector
       │  │  ├─ 若已是空窗则成功
       │  │  └─ 逐块拆板并等待最后一挥结束
@@ -134,7 +134,7 @@ Root
 | 窗口附近的中断恢复 | 既有专项记录了翻窗被中断、重新尝试、侧边落地和落地后近战。 [翻窗中断日志](../../Saved/Logs/ZombieCloseWindowInterruptRetry.log) |
 | 五窗入侵 | 维修站有渲染 PIE 记录五扇窗分别完成 `3 → 2 → 1 → 0`，五只僵尸分别落地，随后出现有效近战伤害。 [维修站日志](../../Saved/Logs/DepotPlay.log) |
 | 当前落地后追击规则 | 维修站单只僵尸在 `-NullRHI` PIE 中验证了三项结果。落地前未见玩家也能绕墙命中，丢失视野超过两秒仍能跟到玩家新位置，以及相距约 `95 cm` 但隔墙时无伤害。 [追击日志](../../Saved/Logs/DepotPursuitPIE.log) |
-| 同窗争抢 | 源码可以核对单使用者互斥和释放规则。建议的专项用例是两只僵尸只可到达同一扇窗，观察先到者独占、另一只无法拆板或翻窗，再分别验证先到者成功落地或死亡后，另一只能够接管。项目交接记录仍将同窗多僵尸列为待专项验证。 [交接记录](../handoff.md#排查结论与后续工作) |
+| 同窗入侵 | Service Depot 单窗无渲染 PIE 中，8 只全部入室，含一次翻越中断重试。集中到窗的另一组中，翻越期间击杀 1 只，其余 7 只全部入室。 |
 
 本稿通过当前编辑器资产和工作树源码核对结构，运行结果引用已有 PIE 记录。`Saved/Logs` 是本机生成目录，其他检出中可从 [开发交接](../handoff.md#实际验证与边界) 查到各轮记录的范围。
 

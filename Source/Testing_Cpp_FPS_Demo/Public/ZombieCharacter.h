@@ -8,6 +8,7 @@ class AZombieCharacter;
 class AZombieEntryWindow;
 class UAnimMontage;
 class UAnimSequenceBase;
+class USkinnedMeshComponent;
 class UStateTree;
 struct FDamageEvent;
 
@@ -40,6 +41,7 @@ public:
 	APawn* GetKiller() const { return Killer.Get(); }
 	UStateTree* GetZombieStateTree() const { return ZombieStateTree; }
 	bool IsDead() const { return bIsDead; }
+	bool IsVaultLandingReserved(const FVector& Center, double Radius) const;
 	bool IsWindowBoardStrikeActive() const { return BoardStrikeWindow.IsValid(); }
 	void SetChasing(bool bChasing);
 	// 在生成完成前设置本回合生命上限。
@@ -57,6 +59,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "Zombie|Damage")
 	void OnZombieDied();
@@ -68,11 +71,16 @@ protected:
 	void PlayMeleeAnimation();
 
 private:
+	friend class UZombieShadowSubsystem;
+
 	void Die();
 	TOptional<FVector> FindVaultLanding(const AZombieEntryWindow& Window) const;
-	bool IsVaultLandingClear(const FVector& Center, const AActor* IgnoredActor = nullptr) const;
+	bool IsVaultLandingClear(const FVector& Center) const;
 	void OnBoardStrikeMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 	void OnVaultMontageEnded(UAnimMontage* Montage, bool bInterrupted);
+	void SetDynamicShadowsEnabled(bool bEnabled);
+	void UpdateAnimationRate(USkinnedMeshComponent* MeshComponent, float DeltaTime, bool bNeedsValidRootMotion);
+	bool UpdateShadowRange(const APawn* Player);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Vault")
 	TObjectPtr<UAnimMontage> BoardStrikeMontage;
@@ -106,6 +114,25 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Melee", meta = (ClampMin = "0.0"))
 	float MeleeDamage = 10.0f;
 
+	/** 超过此距离时关闭身体部件的动态投影。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Dynamic Shadows", meta = (ClampMin = "0.0", Units = "cm"))
+	float ShadowDisableDistance = 1200.0f;
+
+	/** 回到此距离以内时恢复投影。建议小于关闭距离，运行时最多取关闭距离。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Dynamic Shadows", meta = (ClampMin = "0.0", Units = "cm"))
+	float ShadowRestoreDistance = 1000.0f;
+
+	/** 同一世界共享的投影数量上限。0 关闭全部丧尸投影。与检查间隔均由首只注册的丧尸提供。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Dynamic Shadows", meta = (ClampMin = "0"))
+	int32 MaxShadowCastingZombies = 16;
+
+	/** 同一世界统一检查玩家与丧尸之间距离的时间间隔。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Zombie|Dynamic Shadows", meta = (ClampMin = "0.01", Units = "s"))
+	float ShadowCheckInterval = 0.2f;
+
+	TArray<TWeakObjectPtr<USkeletalMeshComponent>> ShadowMeshes;
+	bool bInShadowRange = true;
+	bool bShadowsEnabled = true;
 	FVector VaultStart = FVector::ZeroVector;
 	FVector VaultLanding = FVector::ZeroVector;
 	FVector VaultLandingOffset = FVector::ZeroVector;

@@ -119,11 +119,12 @@ void AZombieAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus S
 // 从未排除的窗口中选择完整导航路径最短的一扇。
 bool AZombieAIController::SelectWindow()
 {
-	const AZombieCharacter* Zombie = GetZombie();
+	AZombieCharacter* Zombie = GetZombie();
 	if (!Zombie)
 	{
 		return false;
 	}
+	ReleaseWindow();
 	SelectedWindow.Reset();
 	double ShortestDistance = TNumericLimits<double>::Max();
 	for (TActorIterator<AZombieEntryWindow> It(GetWorld()); It; ++It)
@@ -143,6 +144,7 @@ bool AZombieAIController::SelectWindow()
 	}
 	if (SelectedWindow.IsValid())
 	{
+		SelectedWindow->Join(Zombie);
 		UE_LOG(LogTemp, Display, TEXT("Zombie selected window: %s (path %.1f cm)"), *SelectedWindow->GetActorNameOrLabel(), ShortestDistance);
 	}
 	return SelectedWindow.IsValid();

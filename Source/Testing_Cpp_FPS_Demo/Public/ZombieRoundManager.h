@@ -56,6 +56,11 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+#if !UE_BUILD_SHIPPING
+	friend struct FZombieStressTest;
+	TSharedPtr<struct FZombieStressTest> StressTest;
+#endif
+
 	bool HasValidConfiguration() const;
 	// 推进回合状态并调度下一次刷新。
 	void UpdateRound();

@@ -39,6 +39,9 @@ void AZombieRoundManager::BeginPlay()
 
 void AZombieRoundManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+#if !UE_BUILD_SHIPPING
+	StressTest.Reset();
+#endif
 	GetWorldTimerManager().ClearTimer(UpdateTimer);
 	if (AMyCharacter* Character = Player.Get())
 	{
@@ -244,6 +247,13 @@ bool AZombieRoundManager::TrySpawnZombie(float Health)
 
 void AZombieRoundManager::ScheduleUpdate(float Delay)
 {
+#if !UE_BUILD_SHIPPING
+	// 原回合僵尸的死亡和销毁回调仍会记账，但不能重新启动刷怪。
+	if (StressTest)
+	{
+		return;
+	}
+#endif
 	GetWorldTimerManager().SetTimer(UpdateTimer, this, &AZombieRoundManager::UpdateRound,
 		FMath::Max(Delay, 0.01f), false);
 }

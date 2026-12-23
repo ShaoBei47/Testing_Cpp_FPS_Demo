@@ -57,6 +57,7 @@ struct FZombieCheckWindowTask : public FStateTreeAITaskBase
 
 	virtual const UStruct* GetInstanceDataType() const override { return FZombieStatelessTaskData::StaticStruct(); }
 	virtual EStateTreeRunStatus EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const override;
+	virtual EStateTreeRunStatus Tick(FStateTreeExecutionContext& Context, float DeltaTime) const override;
 };
 
 USTRUCT(meta = (DisplayName = "Retry Window Search", Category = "Zombie"))

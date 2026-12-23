@@ -1,6 +1,7 @@
 #include "ZombieEntryWindow.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
@@ -55,7 +56,7 @@ bool AZombieEntryWindow::CanRepairBoard(FText& Prompt) const
 	const AStaticMeshActor* Board = BoardActors[RemainingBoards];
 	const UStaticMeshComponent* Mesh = IsValid(Board) ? Board->GetStaticMeshComponent() : nullptr;
 	// 拆板只关闭 Actor 碰撞，检查组件原有配置时忽略这个开关。
-	if (User.IsValid() || !IsValid(Mesh) || !Board->IsHidden() || Board->GetActorEnableCollision()
+	if (Users.ContainsByPredicate([](const auto& User) { return User.IsValid(); }) || !IsValid(Mesh) || !Board->IsHidden() || Board->GetActorEnableCollision()
 		|| !Mesh->GetStaticMesh() || !Mesh->GetVisibleFlag() || Mesh->bHiddenInGame
 		|| Mesh->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision)
 	{
@@ -126,26 +127,47 @@ FVector AZombieEntryWindow::GetInsideLanding() const
 	return GetActorTransform().TransformPosition(InsideLanding);
 }
 
-bool AZombieEntryWindow::TryClaim(AZombieCharacter* Zombie)
+void AZombieEntryWindow::Join(AZombieCharacter* Zombie)
 {
-	if (User.IsValid() && !IsClaimedBy(Zombie))
+	Users.RemoveAllSwap([](const auto& User) { return !User.IsValid(); });
+	for (const auto& User : Users)
 	{
-		return false;
+		Zombie->GetCapsuleComponent()->IgnoreActorWhenMoving(User.Get(), true);
+		User->GetCapsuleComponent()->IgnoreActorWhenMoving(Zombie, true);
 	}
-	User = Zombie;
-	return true;
+	Users.Add(Zombie);
 }
 
 bool AZombieEntryWindow::IsClaimedBy(const AZombieCharacter* Zombie) const
 {
-	return User.Get() == Zombie;
+	return Zombie && Users.ContainsByPredicate([Zombie](const auto& User) { return User.Get() == Zombie; });
 }
 
-void AZombieEntryWindow::Release(const AZombieCharacter* Zombie)
+bool AZombieEntryWindow::IsLandingReserved(const FVector& Center, double Radius) const
 {
-	if (IsClaimedBy(Zombie))
+	for (const auto& User : Users)
 	{
-		User.Reset();
+		if (User.IsValid() && User->IsVaultLandingReserved(Center, Radius))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AZombieEntryWindow::Release(AZombieCharacter* Zombie)
+{
+	if (!Zombie || !Users.RemoveSingleSwap(Zombie))
+	{
+		return;
+	}
+	for (const auto& User : Users)
+	{
+		if (User.IsValid())
+		{
+			Zombie->GetCapsuleComponent()->IgnoreActorWhenMoving(User.Get(), false);
+			User->GetCapsuleComponent()->IgnoreActorWhenMoving(Zombie, false);
+		}
 	}
 }
 

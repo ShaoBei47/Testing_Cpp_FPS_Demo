@@ -2,6 +2,7 @@
 
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MyCharacter.h"
+#include "StateTree.h"
 #include "StateTreeExecutionContext.h"
 #include "ZombieAIController.h"
 #include "ZombieCharacter.h"
@@ -53,6 +54,20 @@ void FZombieBreakBoardsTask::ExitState(FStateTreeExecutionContext& Context, cons
 EStateTreeRunStatus FZombieFindWindowTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
 {
 	AZombieAIController* Controller = GetZombieController(Context);
+#if !UE_BUILD_SHIPPING
+	// ST_Zombie 默认从选窗开始。室内压测僵尸出生时已入室，直接复用翻窗后的分支。
+	const AZombieCharacter* Zombie = Controller ? Controller->GetZombie() : nullptr;
+	if (Zombie && Zombie->bEnteredPlayableArea)
+	{
+		const int32 Index = Context.GetStateTree()->GetStates().IndexOfByPredicate(
+			[](const FCompactStateTreeState& State) { return State.Name == TEXT("Inside"); });
+		if (ensureMsgf(Index != INDEX_NONE, TEXT("Missing Inside state in ST_Zombie")))
+		{
+			Context.RequestTransition(FStateTreeStateHandle(Index));
+			return EStateTreeRunStatus::Running;
+		}
+	}
+#endif
 	return Controller && Controller->SelectWindow() ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Failed;
 }
 
@@ -75,14 +90,22 @@ EStateTreeRunStatus FZombieApproachWindowTask::EnterState(FStateTreeExecutionCon
 	return FStateTreeMoveToTask::EnterState(Context, Transition);
 }
 
-// 申请使用窗口，空窗还需确认可以落地。
+// 同窗落点暂满时留在窗外，避免把繁忙的窗口排除。
 EStateTreeRunStatus FZombieCheckWindowTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const
+{
+	return Tick(Context, 0.0f);
+}
+
+EStateTreeRunStatus FZombieCheckWindowTask::Tick(FStateTreeExecutionContext& Context, float DeltaTime) const
 {
 	AZombieAIController* Controller = GetZombieController(Context);
 	AZombieEntryWindow* Window = Controller ? Controller->GetSelectedWindow() : nullptr;
 	AZombieCharacter* Zombie = Controller ? Controller->GetZombie() : nullptr;
-	return Window && Zombie && (Window->HasBoards() || Zombie->CanLandInside(*Window)) && Window->TryClaim(Zombie)
-		? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Failed;
+	if (!Window || !Window->IsClaimedBy(Zombie))
+	{
+		return EStateTreeRunStatus::Failed;
+	}
+	return Window->HasBoards() || Zombie->CanLandInside(*Window) ? EStateTreeRunStatus::Succeeded : EStateTreeRunStatus::Running;
 }
 
 EStateTreeRunStatus FZombieRetryWindowTask::EnterState(FStateTreeExecutionContext& Context, const FStateTreeTransitionResult& Transition) const

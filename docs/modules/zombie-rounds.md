@@ -73,7 +73,26 @@ stateDiagram-v2
 
 - 维修站使用五个室外点、五扇窗、木板和现有 NavMesh。旧僵尸测试图保留预置角色，继续作为受击、肢解和入侵专项地图。`BP_ZombieEnemy` 的 Auto Possess AI 已包含运行时生成，沿用 `ZombieAIController` 在 `OnPossess()` 中启动 `ST_Zombie` 的入口。
 - 校验刷怪点的导航落点和站姿胶囊空间，现有 AI 再根据窗口木板状态寻找完整路径。刷新时按候选点顺序尝试，使用禁止碰撞重叠的生成策略。成功后从下一个点起轮转。单次调度中各点只试一次，全部受阻时每 `1 s` 重试，连续 `15 s` 仍失败则停止并记录回合、候选点数量及失败原因。等待在场空位的时间不计入刷点超时。每回合累计 3 次存活对象被外部移除时停止并报告，避免反复补生异常对象。
-- 在生成完成和 `BeginPlay()` 初始化当前生命之前设置本回合生命。生成流程内先建立登记及事件绑定，再开放角色参与战斗；生成失败时回滚临时登记。沿用 `SelectWindow()`、`TryClaim()`、拆板结算与 V3 翻窗。首版通过外部点位分散入口压力，哪个点实际选中哪扇窗以导航结果为准。 [僵尸 AI Controller](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [窗口](../../Source/Testing_Cpp_FPS_Demo/Public/ZombieEntryWindow.h)
+- 在生成完成和 `BeginPlay()` 初始化当前生命之前设置本回合生命。生成流程内先建立登记及事件绑定，再开放角色参与战斗；生成失败时回滚临时登记。`SelectWindow()` 选中窗口后调用 `Join()`，同窗僵尸可以一起拆板并分散落地。首版通过外部点位分散入口压力，哪个点实际选中哪扇窗以导航结果为准。 [僵尸 AI Controller](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieAIController.cpp) · [窗口](../../Source/Testing_Cpp_FPS_Demo/Public/ZombieEntryWindow.h)
+
+## 维修站压测
+
+在维修站 PIE 或 Development 包中，等玩家和武器就绪后按 `~` 打开控制台。建议在首轮 8 秒准备期内开始，避免混入回合僵尸。Shipping 构建不注册这些命令。
+
+| 命令 | 效果 |
+| --- | --- |
+| `Zombie.Spawn 50` | 同帧在五个室外刷怪点附近生成 50 只，沿用选窗、拆板、翻窗和追击流程。 |
+| `Zombie.Spawn 50 Inside` | 同帧在距玩家至少 3 米的室内可达区域生成 50 只，直接进入追击流程。 |
+| `Zombie.Spawn 100 Outside 5` | 每帧最多生成 5 只，共 100 只。可将 `Outside` 换成 `Inside`。 |
+| `Zombie.Count` | 输出压测存活数、室外数、已入室数、待生成数、正常回合存活数和无敌状态。 |
+| `Zombie.HUD` / `Zombie.God` | 分别切换压测面板和玩家无敌。无敌时僵尸继续攻击，玩家免伤。 |
+| `Zombie.Clear` | 取消排队任务，清掉压测僵尸及其尸体。保留已有回合僵尸、当前无敌开关和暂停状态。 |
+
+首次有效生成会开启无敌并暂停本局回合调度。压测僵尸独立计数，不发击杀奖励。重复生成会累加，分帧请求按提交顺序执行，同帧请求立即执行。连续 32 次采样未找到可用位置时提前结束该批，屏幕显示实际生成数和请求数。面板的 `Inside` 包括已翻窗的压测僵尸。重开地图才会恢复正式回合和初始场景，清除不会复原已拆木板。
+
+建议按 10、20、30、50、100、200 只分档。用 `stat fps` 和 `stat unit` 观察帧率与帧时间，区分生成瞬间和 `Pending` 归零后的持续负载。记录实际存活数、入室数和视角，随机落点会使各次测试略有差异。
+
+[控制台、队列及面板](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStressTest.cpp) · [回合调度](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) · [室内出生时从选窗任务转入 Inside](../../Source/Testing_Cpp_FPS_Demo/Private/ZombieStateTreeTasks.cpp)
 
 ## 实施与验收
 

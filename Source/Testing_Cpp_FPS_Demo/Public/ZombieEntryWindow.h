@@ -23,9 +23,10 @@ public:
 	FVector GetInsideLanding() const;
 	float GetVaultLift() const { return VaultLift; }
 	bool HasBoards() const { return RemainingBoards > 0; }
-	bool TryClaim(AZombieCharacter* Zombie);
+	void Join(AZombieCharacter* Zombie);
+	bool IsLandingReserved(const FVector& Center, double Radius) const;
 	bool IsClaimedBy(const AZombieCharacter* Zombie) const;
-	void Release(const AZombieCharacter* Zombie);
+	void Release(AZombieCharacter* Zombie);
 	bool TryRemoveBoard(const AZombieCharacter* Zombie);
 
 	virtual FText GetInteractionPrompt(const AMyCharacter& Interactor) const override;
@@ -60,7 +61,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Window", meta = (ClampMin = "0"))
 	float VaultLift = 80.0f;
 
-	// 当前持有窗口使用权的僵尸。
-	TWeakObjectPtr<AZombieCharacter> User;
+	// 从选窗到离窗，同窗僵尸互相忽略移动碰撞。
+	TArray<TWeakObjectPtr<AZombieCharacter>> Users;
 	TWeakObjectPtr<AZombieRoundManager> RoundManager;
 };

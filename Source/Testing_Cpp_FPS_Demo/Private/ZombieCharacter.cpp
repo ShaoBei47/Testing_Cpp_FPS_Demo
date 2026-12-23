@@ -12,6 +12,7 @@
 #include "NavigationSystem.h"
 #include "ZombieAIController.h"
 #include "ZombieEntryWindow.h"
+#include "ZombieShadowSubsystem.h"
 
 AZombieCharacter::AZombieCharacter()
 {
@@ -31,6 +32,31 @@ void AZombieCharacter::BeginPlay()
 {
 	CurrentHealth = MaxHealth;
 	Super::BeginPlay();
+	GetMesh()->OnTickPose.AddUObject(this, &AZombieCharacter::UpdateAnimationRate);
+
+	// 只管理蓝图中原本投射动态阴影的身体部件。
+	TInlineComponentArray<USkeletalMeshComponent*> Meshes(this);
+	for (USkeletalMeshComponent* Part : Meshes)
+	{
+		if (Part->CastShadow && Part->bCastDynamicShadow)
+		{
+			ShadowMeshes.Add(Part);
+		}
+	}
+	if (!ShadowMeshes.IsEmpty())
+	{
+		GetWorld()->GetSubsystem<UZombieShadowSubsystem>()->RegisterZombie(*this);
+	}
+}
+
+void AZombieCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UZombieShadowSubsystem* Shadows = GetWorld()->GetSubsystem<UZombieShadowSubsystem>())
+	{
+		Shadows->UnregisterZombie(*this);
+	}
+	ShadowMeshes.Reset();
+	Super::EndPlay(EndPlayReason);
 }
 
 bool AZombieCharacter::BeginWindowVault(const AZombieEntryWindow& Window)
@@ -65,6 +91,8 @@ bool AZombieCharacter::BeginWindowVault(const AZombieEntryWindow& Window)
 		UE_LOG(LogTemp, Warning, TEXT("Zombie could not play vault montage %s"), *GetNameSafe(WindowVaultMontage));
 		return false;
 	}
+	// 中断后重新起跳可能晚于本帧的 TickPose，动作开始时立即退出降频。
+	GetMesh()->bEnableUpdateRateOptimizations = false;
 	VaultRootDistance = WindowVaultMontage->ExtractRootMotionFromTrackRange(
 		0.0f, WindowVaultMontage->GetPlayLength(), FAnimExtractContext()).GetTranslation().Size2D();
 	VaultMeshOffset = GetMesh()->GetRelativeLocation();
@@ -98,6 +126,7 @@ bool AZombieCharacter::BreakWindowBoard(AZombieEntryWindow& Window)
 	{
 		return false;
 	}
+	GetMesh()->bEnableUpdateRateOptimizations = false;
 	BoardStrikeWindow = &Window;
 	bBoardStrikeImpactPending = true;
 	FOnMontageEnded MontageEnded;
@@ -190,38 +219,40 @@ TOptional<FVector> AZombieCharacter::FindVaultLanding(const AZombieEntryWindow& 
 	}
 	const FVector CapsuleOffset(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0f);
 	const FVector Center = Point + CapsuleOffset;
-	if (IsVaultLandingClear(Center))
+	const double Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	if (!Window.IsLandingReserved(Center, Radius) && IsVaultLandingClear(Center))
 	{
 		return Center;
 	}
 
+	const FVector Inward = (Point - Window.GetVaultStart()).GetSafeNormal2D();
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Inward);
 	const ACharacter* Player = UGameplayStatics::GetPlayerCharacter(this, 0);
-	if (Player && IsVaultLandingClear(Center, Player))
+	const double Clearance = Radius + (Player ? FMath::Max<double>(Radius, Player->GetCapsuleComponent()->GetScaledCapsuleRadius()) : Radius) + 15.0;
+	for (const double Direction : {1.0, -1.0})
 	{
-		const FVector Inward = (Point - Window.GetVaultStart()).GetSafeNormal2D();
-		const FVector Side = FVector::CrossProduct(FVector::UpVector, Inward);
-		const double Clearance = GetCapsuleComponent()->GetScaledCapsuleRadius() + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 15.0;
-		for (const double Direction : {1.0, -1.0})
+		const FVector SidePoint = Point + Side * Clearance * Direction;
+		const FVector SideCenter = SidePoint + CapsuleOffset;
+		if (!Window.IsLandingReserved(SideCenter, Radius) && Navigation->ProjectPointToNavigation(SidePoint, NavLocation, ProjectionExtent)
+			&& IsVaultLandingClear(SideCenter))
 		{
-			const FVector SidePoint = Point + Side * Clearance * Direction;
-			const FVector SideCenter = SidePoint + CapsuleOffset;
-			if (Navigation->ProjectPointToNavigation(SidePoint, NavLocation, ProjectionExtent) && IsVaultLandingClear(SideCenter))
-			{
-				return SideCenter;
-			}
+			return SideCenter;
 		}
 	}
-	UE_LOG(LogTemp, Warning, TEXT("Zombie landing point blocked: %s"), *Center.ToString());
 	return {};
 }
 
-bool AZombieCharacter::IsVaultLandingClear(const FVector& Center, const AActor* IgnoredActor) const
+bool AZombieCharacter::IsVaultLandingClear(const FVector& Center) const
 {
 	const UCapsuleComponent* Capsule = GetCapsuleComponent();
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(ZombieVaultLanding), false, this);
-	Query.AddIgnoredActor(IgnoredActor);
 	return !GetWorld()->OverlapBlockingTestByProfile(Center, FQuat::Identity, Capsule->GetCollisionProfileName(),
 		FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()), Query);
+}
+
+bool AZombieCharacter::IsVaultLandingReserved(const FVector& Center, double Radius) const
+{
+	return bVaulting && FVector::DistSquared2D(Center, VaultLanding) < FMath::Square(Radius + GetCapsuleComponent()->GetScaledCapsuleRadius());
 }
 
 void AZombieCharacter::OnBoardStrikeMontageEnded(UAnimMontage* Montage, bool bInterrupted)
@@ -250,6 +281,23 @@ void AZombieCharacter::SetChasing(bool bChasing)
 	}
 }
 
+void AZombieCharacter::SetDynamicShadowsEnabled(bool bEnabled)
+{
+	if (bEnabled == bShadowsEnabled)
+	{
+		return;
+	}
+
+	bShadowsEnabled = bEnabled;
+	for (const TWeakObjectPtr<USkeletalMeshComponent>& Part : ShadowMeshes)
+	{
+		if (USkeletalMeshComponent* MeshComponent = Part.Get())
+		{
+			MeshComponent->SetCastShadow(bEnabled);
+		}
+	}
+}
+
 void AZombieCharacter::SetSpawnHealth(float Health)
 {
 	MaxHealth = Health;
@@ -271,6 +319,8 @@ float AZombieCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Damag
 	const float HitDamage = Hit.BoneName == FName(TEXT("head")) ? DamageAmount * 2.0f : DamageAmount;
 	const float AppliedDamage = FMath::Min(HitDamage, CurrentHealth);
 	CurrentHealth -= AppliedDamage;
+	// 受击后可能断肢、爬行或进入布娃娃，交给蓝图前恢复原有更新方式。
+	GetMesh()->bEnableUpdateRateOptimizations = false;
 	const bool bKilled = CurrentHealth <= 0.0f;
 	bIsDead = bKilled;
 	// 伤害和死亡回调可能提前销毁僵尸，销毁记账也需要本次致死归属。
@@ -304,10 +354,41 @@ void AZombieCharacter::TryMeleeAttack(APawn& Target)
 		return;
 	}
 	NextMeleeAt = Time + MeleeCooldown;
+	GetMesh()->bEnableUpdateRateOptimizations = false;
 	PlayMeleeAnimation();
 	const float AppliedDamage = UGameplayStatics::ApplyDamage(&Target, MeleeDamage, GetController(), this, nullptr);
 	UE_CLOG(AppliedDamage > 0.0f, LogTemp, Display, TEXT("Zombie melee hit: %s time=%.3f distance=%.2f speed=%.2f damage=%.2f"),
 		*Target.GetName(), Time, ToTarget.Size(), GetVelocity().Size(), AppliedDamage);
+}
+
+void AZombieCharacter::UpdateAnimationRate(USkinnedMeshComponent* MeshComponent, float DeltaTime, bool bNeedsValidRootMotion)
+{
+	// 在引擎决定本帧是否跳过姿势更新前，保护拆板通知、翻窗和近战蒙太奇。
+	const UAnimInstance* Anim = GetMesh()->GetAnimInstance();
+	if (CurrentHealth < MaxHealth || bVaulting || IsWindowBoardStrikeActive() || bNeedsValidRootMotion
+		|| !Anim || Anim->IsAnyMontagePlaying())
+	{
+		MeshComponent->bEnableUpdateRateOptimizations = false;
+		return;
+	}
+
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	constexpr double FullRateDistance = 600.0;
+	const bool bUseURO = Player && GetSquaredDistanceTo(Player) > FMath::Square(FullRateDistance);
+	if (bUseURO && !MeshComponent->bEnableUpdateRateOptimizations && MeshComponent->AnimUpdateRateParams)
+	{
+		// 不把上次降频时跳过的时间带到下一段移动中。
+		MeshComponent->AnimUpdateRateParams->TickedPoseOffestTime = 0.0f;
+	}
+	MeshComponent->bEnableUpdateRateOptimizations = bUseURO;
+}
+
+bool AZombieCharacter::UpdateShadowRange(const APawn* Player)
+{
+	// 距离状态独立于名额，避免暂时失去名额后在 10～12 米内无法重新投影。
+	const double Limit = bInShadowRange ? ShadowDisableDistance : FMath::Min(ShadowRestoreDistance, ShadowDisableDistance);
+	bInShadowRange = !Player || GetSquaredDistanceTo(Player) <= FMath::Square(Limit);
+	return bInShadowRange;
 }
 
 EZombieVaultResult AZombieCharacter::UpdateWindowVault(float DeltaTime)
