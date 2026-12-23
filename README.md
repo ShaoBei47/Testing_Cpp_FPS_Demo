@@ -4,7 +4,7 @@
 
 个人开发的《使命召唤》（Call of Duty）僵尸模式玩法复刻。守住维修站的 5 扇窗，抵御 **10 波共 85 只僵尸**。击杀赚取的点数可以跨波保留，用来补充弹药、提升生命上限，或在准备期修复木板。
 
-**[下载 Windows 64 位体验包（638 MiB）](https://github.com/ShaoBei47/COD-Zombies-Demo/releases/latest/download/COD-Zombies-Demo-Win64.zip)**　·　[版本说明](https://github.com/ShaoBei47/COD-Zombies-Demo/releases/latest)　·　[操作指南](#操作指南)　·　[项目看点](#项目看点)　·　[源码导航](#技术架构)
+**[下载 Windows 64 位体验包（638 MiB）](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/releases/latest/download/COD-Zombies-Demo-Win64.zip)**　·　[版本说明](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/releases/latest)　·　[操作指南](#操作指南)　·　[项目看点](#项目看点)　·　[源码导航](#技术架构)
 
 完整解压 ZIP，双击顶层的 `Testing_Cpp_FPS_Demo.exe` 即可游玩，无需安装 UE5。
 
