@@ -59,14 +59,14 @@ bool UPlayerEconomyComponent::TryPurchase(int32 Price, TFunctionRef<bool()> Deli
 	return true;
 }
 
-void UPlayerEconomyComponent::RewardKill()
+void UPlayerEconomyComponent::AddReward(int32 Amount)
 {
 	const AMyCharacter* Player = Cast<AMyCharacter>(GetOwner());
 	if (!bInitialized || !IsValid(Player) || Player->IsDead())
 	{
 		return;
 	}
-	Balance += KillReward;
+	Balance += Amount;
 	OnBalanceChanged.Broadcast(Balance);
 }
 

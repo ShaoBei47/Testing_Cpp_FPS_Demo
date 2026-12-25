@@ -12,8 +12,7 @@ public class Testing_Cpp_FPS_Demo : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "NavigationSystem", "StateTreeModule", "GameplayStateTreeModule" });
 
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "RenderCore", "RHI" });
 		
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");

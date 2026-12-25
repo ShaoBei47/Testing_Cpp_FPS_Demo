@@ -7,7 +7,6 @@
 
 class AStaticMeshActor;
 class AZombieCharacter;
-class AZombieRoundManager;
 
 UCLASS()
 class TESTING_CPP_FPS_DEMO_API AZombieEntryWindow : public AActor, public IInteractable
@@ -30,15 +29,15 @@ public:
 	bool TryRemoveBoard(const AZombieCharacter* Zombie);
 
 	virtual FText GetInteractionPrompt(const AMyCharacter& Interactor) const override;
+	virtual float GetHoldDuration() const override { return 2.5f; }
+	virtual bool CanHoldInteraction(const AMyCharacter& Interactor) const override;
 	virtual bool TryInteract(AMyCharacter& Interactor) override;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	bool CanRepairBoard(FText& Prompt) const;
-	bool GetRepairQuote(const AMyCharacter& Interactor, FText& Prompt) const;
-	bool TryRepairBoard();
+	bool CanRepairBoard(const AMyCharacter& Interactor, FText& Prompt) const;
 
 	UPROPERTY(EditInstanceOnly, Category = "Window")
 	TArray<TObjectPtr<AStaticMeshActor>> BoardActors;
@@ -63,5 +62,4 @@ private:
 
 	// 从选窗到离窗，同窗僵尸互相忽略移动碰撞。
 	TArray<TWeakObjectPtr<AZombieCharacter>> Users;
-	TWeakObjectPtr<AZombieRoundManager> RoundManager;
 };

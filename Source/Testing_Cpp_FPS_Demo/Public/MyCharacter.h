@@ -3,9 +3,15 @@
 #include "TimerManager.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#if WITH_EDITOR
+#include "Engine/GameViewportDelegates.h"
+#endif
 #include "MyCharacter.generated.h"
 
 class AWeaponBase;
+class SPauseMenu;
+class USoundWave;
+class USoundConcurrency;
 class UPlayerEconomyComponent;
 class UPlayerInteractionComponent;
 class USpringArmComponent;
@@ -45,6 +51,7 @@ public:
 	void ApplyRecoil(float PitchRecoil, float YawRecoil);
 	AWeaponBase* GetCurrentWeapon() const { return CurrentWeapon; }
 	UPlayerEconomyComponent* GetEconomy() const { return Economy; }
+	FKey GetInteractionKey() const;
 	const UCameraComponent* GetFirstPersonCamera() const { return Camera; }
 	float GetMaxHealthUpgradeAmount() const;
 
@@ -88,6 +95,17 @@ protected:
 
 	// 松开移动输入时清掉移动轴值并退出奔跑。
 	void MoveCompleted(const FInputActionValue& Value);
+
+	void OpenPauseMenu();
+	void ClosePauseMenu();
+	void RemovePauseMenu();
+#if WITH_EDITOR
+	FOnGameViewportInputKey EditorShortcuts;
+#endif
+	TSharedPtr<SPauseMenu> PauseMenu;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> PlayerMappings;
 
 	// 生成并挂载初始武器。
 	void SpawnWeapon();
@@ -241,6 +259,12 @@ protected:
 	FTimerHandle HealTimerHandle;
 
 private:
+	UPROPERTY()
+	TArray<TObjectPtr<USoundWave>> Grunts;
+
+	UPROPERTY()
+	TObjectPtr<USoundConcurrency> GruntConcurrency;
+
 	UPROPERTY(VisibleAnywhere, Category = "Economy")
 	TObjectPtr<UPlayerEconomyComponent> Economy;
 

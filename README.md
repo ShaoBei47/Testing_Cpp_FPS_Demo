@@ -2,7 +2,7 @@
 
 **Unreal Engine 5.8 · C++ · Blueprint · 单人第一人称射击**
 
-个人开发的《使命召唤》（Call of Duty）僵尸模式玩法复刻。守住维修站的 5 扇窗，抵御 **10 波共 85 只僵尸**。击杀赚取的点数可以跨波保留，用来补充弹药、提升生命上限，或在准备期修复木板。
+个人开发的《使命召唤》（Call of Duty）僵尸模式玩法复刻。守住维修站的 5 扇窗，抵御 **10 波共 85 只僵尸**。击杀僵尸和修窗都能赚取金币。余额跨波保留，可用于购弹和提升生命上限。
 
 **[下载 Windows 64 位体验包（638 MiB）](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/releases/latest/download/COD-Zombies-Demo-Win64.zip)**　·　[版本说明](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/releases/latest)　·　[操作指南](#操作指南)　·　[项目看点](#项目看点)　·　[源码导航](#技术架构)
 
@@ -17,7 +17,7 @@
 - **[性能优化](#实测结果)**　在打包版中同帧生成 100 只室外僵尸，生成后第 2～17 秒的平均帧率从 **52.93 提升至 74.67 FPS（+41.1%）**。通过 Unreal Insights 定位开销，关闭僵尸网格的光追可见性，降低远处僵尸的动画更新频率，并将同时投射动态阴影的僵尸限制在 16 只以内。
 - **[僵尸 AI](docs/guides/zombie-ai-interview.md)**　用 StateTree 驱动选窗、拆板、翻越和室内追击。AI 按 NavMesh 可达路径长度选窗，多只僵尸可合力拆板。窗口独立预留 3 个落点，允许 3 只僵尸同时翻越，动作中断或角色死亡时释放对应落点。
 - **[后坐力回正](docs/modules/recoil-recovery.md)**　将鼠标输入与武器后坐力偏移分开记录。停火时计入松键当帧的鼠标输入，只平滑收回玩家尚未压掉的垂直后坐力。玩家已将准星压到开火基准或更低时，视角保持在停火位置，水平方向也不回拉。
-- **[经济组件与交互对象](docs/adr/0002-interaction-ownership.md)**　玩家交互组件通过 `IInteractable` 把请求交给目标。弹药补给点、生命升级点和窗口各自判断购买条件，并将价格和交付回调传给经济组件的 `TryPurchase`。经济组件检查余额、防止重复进入交易，交付成功后才扣款并通知 HUD。例如，窗口负责判断能否修板，修板失败不会扣点。
+- **[经济组件与交互对象](docs/adr/0002-interaction-ownership.md)**　玩家交互组件通过 `IInteractable` 把请求交给目标。购弹和生命上限升级通过 `TryPurchase` 在交付成功后扣款。修窗由交互组件计时，窗口复核翻越状态并恢复木板，经济组件在修复成功后发奖。
 
 ## 操作指南
 
@@ -26,9 +26,14 @@
 | W / A / S / D · 鼠标移动 | 移动 · 转动视角 |
 | 鼠标左键 · 右键 | 按住连射 · 切换瞄准 |
 | 左 Shift · R | 切换奔跑 · 换弹 |
-| E | 对准附近的补给点、生命升级点或受损窗口，按提示交互 |
+| 点按 E | 对准附近的补给点购弹，或在生命升级点提升生命上限 |
+| 按住 E | 对准缺板的窗口连续修窗，每 2.5 秒修好一块，获得 20 金币 |
 
-首波结束后，留意窗口上被拆掉的木板。准备期内每按一次 E 可花费 120 点修复一块。若启动时提示缺少 Visual C++ 运行库，可运行包内的 `Engine/Extras/Redist/en-us/vc_redist.x64.exe`。
+准备、刷怪和清场期间都能修窗。看到「按住 E 修窗」后按住 E，左上角会显示当前木板的修复进度。僵尸拆板时仍能修。如果有僵尸开始翻越这扇窗，修复就会中断。松开 E、移开准星或走远也会清空当前进度，需重新按住 E。
+
+> 以上操作适用于当前源码。`v1.0.0` 仅在准备期允许修窗，点按 E 每块花费 120 金币。下载体验包时请留意[版本说明](https://github.com/ShaoBei47/Testing_Cpp_FPS_Demo/releases/latest)。
+
+若启动时提示缺少 Visual C++ 运行库，可运行包内的 `Engine/Extras/Redist/en-us/vc_redist.x64.exe`。
 
 ## 核心功能
 
@@ -38,7 +43,7 @@
 | 僵尸入侵 AI | 根据 NavMesh 完整路径选窗，支持多只僵尸共同拆板、同时翻窗、分散落地及室内追击。 |
 | 受击与死亡 | C++ 统一生命值和点伤害结算，支持骨骼命中、2 倍爆头伤害、接入 WWG 肢解组件、断腿爬行及布娃娃死亡。 |
 | 回合生存 | 5 个室外刷怪点轮转，10 波共 85 只，准备期、刷怪、清场、胜负和重生。管理在场上限与尸体回收。 |
-| 局内经济 | 击杀奖励、跨波余额、付费购弹、生命上限升级及准备期逐板修窗，统一交互提示和交易结算。 |
+| 局内经济 | 击杀和修窗奖励、跨波余额、付费购弹、生命上限升级，以及长按进度和交互提示。 |
 
 ## 技术架构
 
@@ -51,14 +56,16 @@ flowchart TD
     Player --> Interaction["UPlayerInteractionComponent"]
     Player --> Economy["UPlayerEconomyComponent"]
     Interaction --> Targets["IInteractable 交互目标"]
-    Targets -->|TryPurchase| Economy
+    Targets -->|购买 TryPurchase| Economy
+    Targets -->|长按修窗| Window["AZombieEntryWindow"]
+    Window -->|RewardBoardRepair| Economy
     Weapon -->|点伤害| Zombie["AZombieCharacter"]
     Round["AZombieRoundManager"] -->|分波生成| Zombie
     Zombie -->|死亡通知| Round
     Round -->|击杀奖励| Economy
     AI["AZombieAIController"] -->|启动| Tree["ST_Zombie 与 C++ Tasks"]
     Tree -->|行为驱动| Zombie
-    Tree -->|窗口检查| Window["AZombieEntryWindow"]
+    Tree -->|窗口检查| Window
     Zombie -->|投影管理| Shadow["UZombieShadowSubsystem"]
 ```
 
@@ -104,28 +111,28 @@ flowchart LR
 
 ### 经济组件与交互对象
 
-以修复一块木板为例，玩家按 E 后，交互组件重新检测视线中的目标。窗口检查准备期、木板状态和占用情况，再把价格与修板操作交给经济组件。余额足够且修板成功，才扣除 120 点并刷新余额。
+[修窗](docs/modules/player-economy.md#长按修窗与奖励)时，交互组件持续检查距离、视线和目标。窗口根据僵尸的实际翻越状态判断能否继续修复。选窗、靠近或拆板都不会锁窗。零余额也能开始修窗。
 
 ```mermaid
 sequenceDiagram
     participant I as 玩家交互组件
     participant W as 窗口
     participant E as 经济组件
-    I->>W: TryInteract
-    W->>W: GetRepairQuote
-    W->>E: TryPurchase(Price, Deliver)
-    alt 余额不足或交易进行中
-        E-->>W: 拒绝交易
-    else 允许尝试
-        E->>W: Deliver 调用 TryRepairBoard
-        W-->>E: 修板结果
-        opt 修板成功
-            E->>E: 扣款并广播余额变化
+    I->>W: GetHoldDuration / CanHoldInteraction
+    loop 按住 E 且始终对准同一扇可修窗口
+        I->>W: 每帧检查 CanHoldInteraction
+        opt 累计满 2.5 秒
+            I->>W: TryInteract
+            W->>W: 复核条件并恢复最近拆除的木板
+            opt 修复成功
+                W->>E: RewardBoardRepair
+                E->>E: 增加 20 金币并广播余额变化
+            end
         end
     end
 ```
 
-[弹药补给点](Source/Testing_Cpp_FPS_Demo/Private/AmmoSupplyPoint.cpp)和[生命升级点](Source/Testing_Cpp_FPS_Demo/Private/HealthUpgradePoint.cpp)复用同一交易入口，分别负责补充备弹和升级生命上限。新增付费对象只需实现交互接口并提供交付操作，经济组件无需按商品类型增加分支。
+[弹药补给点](Source/Testing_Cpp_FPS_Demo/Private/AmmoSupplyPoint.cpp)和[生命升级点](Source/Testing_Cpp_FPS_Demo/Private/HealthUpgradePoint.cpp)共用 `TryPurchase`，分别负责补充备弹和升级生命上限。新增付费对象只需实现交互接口并提供交付操作，经济组件无需按商品类型增加分支。
 
 ## 性能分析与优化
 
@@ -173,7 +180,8 @@ sequenceDiagram
 
 ## 验证范围
 
-- **回合集成**  经济系统阶段通过两次有渲染 PIE 自动化通关，每局 10 波、85 次有效击杀，同时校验购弹、修窗、余额及通关状态。第 10 波在场峰值为 8 只。 [十波回归记录](docs/guides/economy-balance.md)
+- **长按修窗**  Win64 Development Editor 和 Game 构建通过。维修站有渲染 PIE 验证了零余额连修三块共获 60 金币、边拆边修、翻窗打断与重按、多只僵尸同时翻越时禁修，以及提示和进度显示。新规则下的十波收支待复测。
+- **回合集成（付费修窗时期）**  经济系统阶段通过两次有渲染 PIE 自动化通关，每局 10 波、85 次有效击杀，同时校验购弹、修窗、余额及通关状态。第 10 波在场峰值为 8 只。 [十波回归记录](docs/guides/economy-balance.md)
 - **动态阴影优化回归**  Win64 Development Editor、Game 编译以及维修站打包通过，专项 PIE 检查覆盖近远投影切换、20 只近距僵尸共用 16 个投影名额、翻窗中断恢复、近战扣血、爆头及断肢爬行。
 
 - **试玩版**  Win64 Shipping 包已通过解压和离屏启动检查。上面的帧率数据来自 Development 版的专项压测。
@@ -182,6 +190,6 @@ sequenceDiagram
 
 1. 安装 Unreal Engine 5.8、Visual Studio 的「使用 C++ 的游戏开发」工作负载和 Git LFS。克隆仓库后，在项目根目录运行 `git lfs pull`。
 2. 右键 [Testing_Cpp_FPS_Demo.uproject](Testing_Cpp_FPS_Demo.uproject) 生成 Visual Studio 项目文件。用 `Development Editor | Win64` 配置编译项目。
-3. 打开工程，进入默认地图 [L_ServiceDepot_Whitebox](Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap)，点击「运行」。靠近补给点或受损窗口，按 **E** 交互。修窗仅在准备期开放。
+3. 打开工程，进入默认地图 [L_ServiceDepot_Whitebox](Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap)，点击「运行」。对准补给点，点按 **E** 购弹，或对准缺板窗口按住 **E** 修窗。
 
 [回合配置与压测命令](docs/modules/zombie-rounds.md)

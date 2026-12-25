@@ -41,6 +41,7 @@ public:
 	APawn* GetKiller() const { return Killer.Get(); }
 	UStateTree* GetZombieStateTree() const { return ZombieStateTree; }
 	bool IsDead() const { return bIsDead; }
+	bool IsVaulting() const { return bVaulting; }
 	bool IsVaultLandingReserved(const FVector& Center, double Radius) const;
 	bool IsWindowBoardStrikeActive() const { return BoardStrikeWindow.IsValid(); }
 	void SetChasing(bool bChasing);

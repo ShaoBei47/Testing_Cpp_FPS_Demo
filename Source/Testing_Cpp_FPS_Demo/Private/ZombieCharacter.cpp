@@ -1,4 +1,5 @@
 #include "ZombieCharacter.h"
+#include "FootstepComponent.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -16,6 +17,7 @@
 
 AZombieCharacter::AZombieCharacter()
 {
+	CreateDefaultSubobject<UFootstepComponent>("Footsteps");
 	GetCapsuleComponent()->InitCapsuleSize(30.0f, 80.0f);
 	GetCapsuleComponent()->SetCanEverAffectNavigation(false);
 	GetMesh()->SetCanEverAffectNavigation(false);

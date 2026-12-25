@@ -30,10 +30,12 @@ void UInteractionPromptWidget::NativeOnInitialized()
 	SetVisibility(ESlateVisibility::Collapsed);
 }
 
-void UInteractionPromptWidget::SetPrompt(const FText& Text)
+void UInteractionPromptWidget::SetPrompt(const FText& Text, bool bHold, FKey Key)
 {
 	const FText Message = Text.IsEmpty() ? FText::GetEmpty()
-		: FText::Format(NSLOCTEXT("Economy", "Interact", "[E] {0}"), Text);
+		: FText::Format(bHold
+			? NSLOCTEXT("Interaction", "HoldBinding", "按住 {0} {1}")
+			: NSLOCTEXT("Interaction", "PressBinding", "[{0}] {1}"), Key.GetDisplayName(), Text);
 	if (!Prompt->GetText().EqualTo(Message))
 	{
 		Prompt->SetText(Message);

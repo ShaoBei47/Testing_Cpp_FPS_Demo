@@ -30,8 +30,29 @@ void UPlayerInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReas
 void UPlayerInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	const AMyCharacter& Player = *CastChecked<AMyCharacter>(GetOwner());
-	UpdatePrompt(Player, FindTarget(Player));
+	AMyCharacter& Player = *CastChecked<AMyCharacter>(GetOwner());
+	AActor* Target = FindTarget(Player);
+	if (AActor* Held = HeldTarget.Get())
+	{
+		IInteractable* Interaction = CastChecked<IInteractable>(Held);
+		const float Duration = Interaction->GetHoldDuration();
+		if (Held != Target || !Interaction->CanHoldInteraction(Player))
+		{
+			StopInteraction();
+		}
+		else if (GetWorld()->GetTimeSeconds() - HoldStartedAt >= Duration)
+		{
+			if (Interaction->TryInteract(Player) && IsValid(Held) && Interaction->CanHoldInteraction(Player))
+			{
+				HoldStartedAt += Duration;
+			}
+			else
+			{
+				StopInteraction();
+			}
+		}
+	}
+	UpdatePrompt(Player, IsValid(Target) ? Target : nullptr);
 }
 
 AActor* UPlayerInteractionComponent::FindTarget(const AMyCharacter& Player) const
@@ -62,17 +83,27 @@ AActor* UPlayerInteractionComponent::FindTarget(const AMyCharacter& Player) cons
 
 void UPlayerInteractionComponent::Interact()
 {
+	StopInteraction();
 	AMyCharacter& Player = *CastChecked<AMyCharacter>(GetOwner());
 	AActor* Target = FindTarget(Player);
 	if (IInteractable* Interactable = Cast<IInteractable>(Target))
 	{
-		Interactable->TryInteract(Player);
+		if (Interactable->GetHoldDuration() <= 0.f)
+		{
+			Interactable->TryInteract(Player);
+		}
+		else if (Interactable->CanHoldInteraction(Player))
+		{
+			HeldTarget = Target;
+			HoldStartedAt = GetWorld()->GetTimeSeconds();
+		}
 	}
 	UpdatePrompt(Player, IsValid(Target) ? Target : nullptr);
 }
 
 void UPlayerInteractionComponent::RemovePrompt()
 {
+	StopInteraction();
 	if (PromptHUD)
 	{
 		PromptHUD->RemoveFromParent();
@@ -80,10 +111,21 @@ void UPlayerInteractionComponent::RemovePrompt()
 	}
 }
 
+void UPlayerInteractionComponent::StopInteraction()
+{
+	HeldTarget.Reset();
+	HoldStartedAt = 0.0;
+}
+
 void UPlayerInteractionComponent::UpdatePrompt(const AMyCharacter& Player, const AActor* Target)
 {
 	const IInteractable* Interactable = Cast<IInteractable>(Target);
-	const FText Text = !Player.IsDead() && Interactable ? Interactable->GetInteractionPrompt(Player) : FText::GetEmpty();
+	FText Text = !Player.IsDead() && Interactable ? Interactable->GetInteractionPrompt(Player) : FText::GetEmpty();
+	if (Interactable && HeldTarget.Get() == Target)
+	{
+		const double Progress = (GetWorld()->GetTimeSeconds() - HoldStartedAt) / Interactable->GetHoldDuration();
+		Text = FText::Format(NSLOCTEXT("Interaction", "HoldProgress", "{0} · {1}%"), Text, FMath::FloorToInt(Progress * 100));
+	}
 	APlayerController* PC = Cast<APlayerController>(Player.GetController());
 	if (!PromptHUD && !Text.IsEmpty() && PC && PC->IsLocalPlayerController())
 	{
@@ -96,6 +138,7 @@ void UPlayerInteractionComponent::UpdatePrompt(const AMyCharacter& Player, const
 	}
 	if (PromptHUD)
 	{
-		PromptHUD->SetPrompt(Text);
+		const bool bHold = Interactable && Interactable->GetHoldDuration() > 0.f && Interactable->CanHoldInteraction(Player);
+		PromptHUD->SetPrompt(Text, bHold, Player.GetInteractionKey());
 	}
 }

@@ -5,16 +5,9 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
-#include "Kismet/GameplayStatics.h"
 #include "MyCharacter.h"
 #include "PlayerEconomyComponent.h"
 #include "ZombieCharacter.h"
-#include "ZombieRoundManager.h"
-
-namespace
-{
-	constexpr int32 BoardRepairPrice = 120;
-}
 
 AZombieEntryWindow::AZombieEntryWindow()
 {
@@ -37,15 +30,17 @@ void AZombieEntryWindow::BeginPlay()
 	Super::BeginPlay();
 	BoardActors.RemoveAll([](const AStaticMeshActor* Board) { return !IsValid(Board); });
 	RemainingBoards = BoardActors.Num();
-	RoundManager = Cast<AZombieRoundManager>(UGameplayStatics::GetActorOfClass(this, AZombieRoundManager::StaticClass()));
 }
 
-bool AZombieEntryWindow::CanRepairBoard(FText& Prompt) const
+bool AZombieEntryWindow::CanRepairBoard(const AMyCharacter& Interactor, FText& Prompt) const
 {
-	const AZombieRoundManager* Manager = RoundManager.Get();
-	if (!Manager || !Manager->IsPreparing())
+	if (!Interactor.GetEconomy()->IsMatchInitialized() || Interactor.IsDead())
 	{
-		Prompt = NSLOCTEXT("Economy", "PreparingOnly", "仅准备期可修窗");
+		return false;
+	}
+	if (Users.ContainsByPredicate([](const auto& User) { return User.IsValid() && User->IsVaulting(); }))
+	{
+		Prompt = NSLOCTEXT("Economy", "WindowVaulting", "僵尸正在翻窗，无法修复");
 		return false;
 	}
 	if (RemainingBoards == BoardActors.Num())
@@ -56,7 +51,7 @@ bool AZombieEntryWindow::CanRepairBoard(FText& Prompt) const
 	const AStaticMeshActor* Board = BoardActors[RemainingBoards];
 	const UStaticMeshComponent* Mesh = IsValid(Board) ? Board->GetStaticMeshComponent() : nullptr;
 	// 拆板只关闭 Actor 碰撞，检查组件原有配置时忽略这个开关。
-	if (Users.ContainsByPredicate([](const auto& User) { return User.IsValid(); }) || !IsValid(Mesh) || !Board->IsHidden() || Board->GetActorEnableCollision()
+	if (!IsValid(Mesh) || !Board->IsHidden() || Board->GetActorEnableCollision()
 		|| !Mesh->GetStaticMesh() || !Mesh->GetVisibleFlag() || Mesh->bHiddenInGame
 		|| Mesh->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision)
 	{
@@ -69,37 +64,22 @@ bool AZombieEntryWindow::CanRepairBoard(FText& Prompt) const
 FText AZombieEntryWindow::GetInteractionPrompt(const AMyCharacter& Interactor) const
 {
 	FText Prompt;
-	GetRepairQuote(Interactor, Prompt);
+	if (CanRepairBoard(Interactor, Prompt))
+	{
+		Prompt = NSLOCTEXT("Economy", "RepairWindow", "修窗");
+	}
 	return Prompt;
 }
 
-bool AZombieEntryWindow::GetRepairQuote(const AMyCharacter& Interactor, FText& Prompt) const
+bool AZombieEntryWindow::CanHoldInteraction(const AMyCharacter& Interactor) const
 {
-	const UPlayerEconomyComponent& Economy = *Interactor.GetEconomy();
-	if (!Economy.IsMatchInitialized() || Interactor.IsDead() || !CanRepairBoard(Prompt))
-	{
-		return false;
-	}
-
-	const bool bAffordable = Economy.CanAfford(BoardRepairPrice);
-	Prompt = FText::Format(bAffordable
-		? NSLOCTEXT("Economy", "Repair", "修复 1 块木板 · $ {0}")
-		: NSLOCTEXT("Economy", "RepairInsufficient", "修复 1 块木板 · $ {0}（余额不足）"),
-		BoardRepairPrice);
-	return bAffordable;
+	FText Prompt;
+	return CanRepairBoard(Interactor, Prompt);
 }
 
 bool AZombieEntryWindow::TryInteract(AMyCharacter& Interactor)
 {
-	FText Prompt;
-	return GetRepairQuote(Interactor, Prompt)
-		&& Interactor.GetEconomy()->TryPurchase(BoardRepairPrice, [this] { return TryRepairBoard(); });
-}
-
-bool AZombieEntryWindow::TryRepairBoard()
-{
-	FText Prompt;
-	if (!CanRepairBoard(Prompt))
+	if (!CanHoldInteraction(Interactor))
 	{
 		return false;
 	}
@@ -109,6 +89,7 @@ bool AZombieEntryWindow::TryRepairBoard()
 	Board->SetActorHiddenInGame(false);
 	Board->SetActorEnableCollision(true);
 	++RemainingBoards;
+	Interactor.GetEconomy()->RewardBoardRepair();
 	return true;
 }
 

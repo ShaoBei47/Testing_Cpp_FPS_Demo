@@ -2,6 +2,8 @@
 
 2026-12-14 · [Issue 04](../../.scratch/player-economy/issues/04-economy-balance.md) · [经济规则](../modules/player-economy.md) · [每波人数、生命、并发与间隔](../modules/zombie-rounds.md#首轮试配数值)
 
+> 本页保留付费修窗时期的测试数据。改为[每块奖励 20 金币](../modules/player-economy.md#长按修窗与奖励)后，以下收支与平衡结论仅供历史对照。
+
 ## 配置与预算
 
 | 项目 | 3ce49d4 | 本轮 |

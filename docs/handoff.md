@@ -1,8 +1,36 @@
 # 开发交接
 
-更新于 2026-12-22。当前工作树包含交互组件重构及此前的 HEALTH 站实现。新会话先读 [AGENTS.md](../AGENTS.md)，再按任务查 [交互架构 ADR](adr/0002-interaction-ownership.md)、[架构](architecture.md) 和 [玩家经济](modules/player-economy.md)。
+更新于 2026-12-25。新会话先读 [AGENTS.md](../AGENTS.md)，再按任务查 [交互架构 ADR](adr/0002-interaction-ownership.md)、[架构](architecture.md) 和 [玩家经济](modules/player-economy.md)。
 
 ## 当前阶段
+
+2026-12-25 根据实听反馈，僵尸脚步 Walk_Concrete_Grit 与拆板 Hit_Hall 改用自定义衰减曲线，近处增益降至 0.8，30 米处比 5 米处低约 7 dB。保留空间定位、脚步 0.78 倍音高和 8 声上限，玩家声音不变。维修站有声 PIE 重新加载曲线，在 5、15、30、60、105 米处均记录到两种声音，随后 10 只室外僵尸拆除 15 块板。日志关闭后离屏进程仍返回 0xC0000005，见 Saved/Logs/MixPIE.log。待实听远近区分和枪战中的音量平衡，尚未重新打包。
+
+已接入 RAR 玩家脚步、降调的空间僵尸脚步和玩家受击闷哼，详见[项目架构](architecture.md#脚步和玩家受击音效)。Editor 与 Game 均编译通过。维修站有声 PIE 播放列表验证移动、停步、零伤害、连续受击及 24 只室内僵尸，脚步并发峰值 8，人声峰值 1。详见 `Saved/Logs/FootPIE6.log` 与 `Saved/FootCheck.py`。该轮功能检查通过，离屏编辑器日志关闭后返回 `0xC0000005`，原因未确认。待人工试听音量、方向与跑步节奏。下文现有开发包早于音效改动，尚未重新打包。
+
+维修站已接入[局内暂停菜单](modules/pause-menu.md)。角色存活时按 Esc 暂停，首页可继续、改键、调画面或确认退出。暂停会停火并取消当前板的修复进度。改键后 HUD 同步更新，设置保存在本机。嵌入编辑器的 PIE 不改宿主窗口，请在独立游戏中测试分辨率和显示模式。
+
+光照默认使用中档 Lumen Lite 与 SSR 中。低档关闭全局光照，保留 SSR 低。高档采用 Lumen 高与 SSR 高，极高档采用 Lumen 极高与 Lumen 反射极高。菜单已移除 SSGI，读取旧版 SSGI 时转为 Lite，保留已选的 Lumen 或关闭设置。硬件光追默认关闭，切换预设保留偏好，低档暂停生效。详见[暂停菜单](modules/pause-menu.md)。
+
+Win64 Development Editor 和 Game 编译通过。隔离副本的有渲染 PIE 两次通过四档、手动调整、取消、硬件光追切档与重开保存检查。GPU 记录确认中档辐照度场、高档屏幕探针与 SSR 3、极高档 Lumen 反射、硬件光追与命中点光照。首次在日志关闭后进程返回 `0xC0000005`，同套复测正常退出，见 `Saved/LiteQA/Preset1.log` 和 `Preset2.log`。主项目独立游戏用全新设置、旧 SSGI 和现有极高光追配置副本启动均正常退出，见同目录的 `Fresh.log`、`Legacy.log`、`Existing.log`。
+
+已重新打包 Win64 Development，入口为 `Saved/ServiceDepot-Demo/Windows/Testing_Cpp_FPS_Demo.exe`。使用 `-AdditionalCookerOptions=-SkipZenStore` 绕过 Zen 组包连接问题。启动成品后确认维修站、中档 Lumen Lite、SSR 和默认关闭硬件光追，离屏采集 180 帧后正常退出。见 `Saved/Logs/PackageLiteFinal.log` 和 `Saved/LiteQA/Package/Boot.log`。打包版战斗帧率待复测。
+
+Win64 Development Editor、Game 已编译通过。临时测试命令已从源码和最终编辑器模块移除。有渲染 PIE 验证暂停、松键不误射、重新开火、R/E 互换、修窗中断与重按、鼠标侧键、恢复默认、死亡重生及退出确认，见 `Saved/Logs/MenuPIE7.log`。独立游戏验证显示参数 15 秒超时回退、手动还原、确认保存、硬件光追开关、重启读取和死亡界面隔离，见 `Saved/Logs/MenuSolo1.log` 至 `MenuSolo4.log`。真实窗口切换至 1920×1080，另外两种全屏模式只做了离屏检查。待人工验收全屏切换及画质观感。
+
+最终重编译后，维修站暂停和重开检查通过，进程正常退出，见 `Saved/Logs/MenuReleaseTest.log`。此前离屏 UE 命令行会话偶发在日志关闭后返回 `0xC0000005`，未打开菜单的对照测试也出现过，原因未定位，见 `Saved/Logs/MenuCleanRepeat.log` 和 `MenuBaseline.log`。两次真实窗口游戏进程正常退出。PIE 死亡界面获得焦点后 Esc 仍可能结束试玩，独立游戏不会解除死亡暂停。
+
+## 上一阶段
+
+维修站已改为[长按 E 修窗](modules/player-economy.md#长按修窗与奖励)。各阶段每块需 2.5 秒，奖励 20 金币。仅同窗正在翻越时禁修，松开、失去目标或翻越打断后必须重按。单只僵尸连续拆板间隔约 1.15 秒，见 `Saved/Logs/BoardTiming.log`。
+
+Win64 Development Editor 和 Game 构建通过。维修站离屏渲染 PIE 覆盖零余额连修三块、满板停止、刷怪中边拆边修、清场重修、同窗两只翻越时击杀一只仍禁修、松键、转向、距离、死亡、击杀收入、购弹和血量升级。见 `Saved/Logs/BoardRepairChecks.log`。另用有渲染 PIE 确认可修时只提示「按住 E 修窗」，长按时追加百分比，见 `Saved/Logs/RepairHudCheck.log`。脚本漏发松键和加载错误已修正，受影响用例复测通过。
+
+**人工验收通过。** 2026-12-24，用户复测长按修窗和左上角进度提示，确认没有问题。本次修窗改动已验收。
+
+旧包尚未更新。新规则下的完整十回合收支尚无逐波记录，后续评估经济平衡时单独记录。
+
+## 此前阶段
 
 丧尸蓝图类默认值的 `Zombie → Dynamic Shadows → Max Shadow Casting Zombies` 默认 16。关闭距离、恢复距离和检查间隔仍为 1200 cm、1000 cm 和 0.2 s。按世界统一分配名额，活体优先，同组按距离选择，已有投影者享有 1 米余量。测试参数未保存到资产。
 
@@ -18,9 +46,9 @@
 
 单人维修站经济系统 Issue 01–04 均已完成。用户确认 Issue 04 人工验收已完成，6 项验收关闭。逐波收支与命中率来自离屏 PIE，真人逐波数据未随确认提供。[本地 PRD](../.scratch/player-economy/PRD.md) · [Issue 04](../.scratch/player-economy/issues/04-economy-balance.md) · [验收记录](guides/economy-balance.md#人工验收)
 
-- `BP_MyCharacter` 的 Economy 组件配置初始余额 100、击杀奖励 35，单板价格由窗口代码统一提供 120。此前 Issue 04 的价格和击杀奖励调整见提交 `f4eec35`。
-- 开局 20 HP、弹匣／备弹 30/210、备弹上限 300。出生后转身看 AMMO，按 E 买一份 30 发，售价 120。有剩余容量即按整份收费，实际交付不超过上限。开波不补弹。准备期到窗口按 E 恢复一块原板，余额跨波保留，重载重置。
-- 本地 PRD 与 Issue 01 记录当前尚未纳入 Git。接续时复用当前工作区。保留已有未提交改动，资产走 Git LFS，`Saved/` 为本机证据。
+- `BP_MyCharacter` 的 Economy 组件配置初始余额 100、击杀奖励 35，每次成功修窗由经济组件奖励 20。此前 Issue 04 的价格和击杀奖励调整见提交 `f4eec35`。
+- 开局 20 HP、弹匣／备弹 30/210、备弹上限 300。出生后转身看 AMMO，按 E 买一份 30 发，售价 120。有剩余容量即按整份收费，实际交付不超过上限。开波不补弹。余额跨波保留，重载重置。
+- 本地 PRD 已同步长按修窗规则。Issue 03、04 保留原付费修窗时期的验收记录。保留已有未提交改动，资产走 Git LFS，`Saved/` 为本机证据。
 
 ## 代码与资产入口
 
@@ -28,12 +56,12 @@
 | --- | --- |
 | 余额与击杀归属（`d51fe75`、`3a8f079`） | [PlayerEconomyComponent.cpp](../Source/Testing_Cpp_FPS_Demo/Private/PlayerEconomyComponent.cpp) 的 `InitializeMatch()`、`RewardKill()` 和 `RemoveHUD()` 负责初始化、收入与死亡清理。[ZombieCharacter.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieCharacter.cpp) 的 `TakeDamage()` 在回调前保存致死 Pawn。[ZombieRoundManager.cpp](../Source/Testing_Cpp_FPS_Demo/Private/ZombieRoundManager.cpp) 的 `HandleZombieDeath()`、`HandleZombieDestroyed()` 汇合死亡记账并去重。 |
 | 交互与 HUD | [玩家交互组件](../Source/Testing_Cpp_FPS_Demo/Private/PlayerInteractionComponent.cpp) 在每帧和按 E 时检测距离和遮挡，调用 `IInteractable`。普通目标可以在旧地图响应 E。提示由玩家交互组件管理，余额由经济组件管理。 |
-| 三种付费交互 | [补给点](../Source/Testing_Cpp_FPS_Demo/Private/AmmoSupplyPoint.cpp)、[血量站](../Source/Testing_Cpp_FPS_Demo/Private/HealthUpgradePoint.cpp) 和 [窗口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) 各自报价并执行交互，经济组件提供 `TryPurchase()`。窗口弱引用回合管理器并读取实时准备期，实际恢复最近拆除的木板。武器负责备弹，角色负责血量上限和回血。 |
+| 购买与修窗 | [补给点](../Source/Testing_Cpp_FPS_Demo/Private/AmmoSupplyPoint.cpp)、[血量站](../Source/Testing_Cpp_FPS_Demo/Private/HealthUpgradePoint.cpp) 和 [窗口](../Source/Testing_Cpp_FPS_Demo/Private/ZombieEntryWindow.cpp) 各自校验交互。购买走 `TryPurchase()`，窗口恢复最近拆除的原板后调用 `RewardBoardRepair()`。武器负责备弹，角色负责血量上限和回血。 |
 | 正式配置与重生 | [BP_MyCharacter](../Content/BluePrint/Player/BP_MyCharacter.uasset) 的 Economy 组件配置初始余额和击杀奖励。[维修站](../Content/Maps/ServiceDepot/L_ServiceDepot_Whitebox.umap) 的 `Encounter / Ammo Supply` 保存份量和价格，`Encounter / Health Upgrade` 保存升级价格。[UI_DeathUI](../Content/UI/UI_DeathUI.uasset) 的 `RebirthButton.OnClicked` 重载当前地图。 |
 
 ## 实际验证与边界
 
-下表汇总交互重构及此前经济系统的验证。
+下表记录交互重构和付费修窗时期的验证。长按修窗的验证范围见[当前阶段](#当前阶段)。
 
 | 范围 | 已验证和限制 |
 | --- | --- |

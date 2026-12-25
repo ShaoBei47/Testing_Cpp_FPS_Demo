@@ -1,6 +1,13 @@
 #include "MyCharacter.h"
+#include "FootstepComponent.h"
+#include "Sound/SoundConcurrency.h"
+#include "Sound/SoundWave.h"
 #include "AWeaponBase.h"
 #include "InputAction.h"
+#include "InputMappingContext.h"
+#include "PauseMenu.h"
+#include "Engine/GameViewportClient.h"
+#include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 #include "PlayerEconomyComponent.h"
 #include "PlayerInteractionComponent.h"
@@ -26,6 +33,15 @@ namespace
 AMyCharacter::AMyCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	CreateDefaultSubobject<UFootstepComponent>("Footsteps");
+	static ConstructorHelpers::FObjectFinder<USoundConcurrency> GruntLimit(TEXT("/Game/Audio/CON_PlayerGrunts"));
+	GruntConcurrency = GruntLimit.Object;
+	for (int32 Index = 1; Index <= 4; ++Index)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/InfimaGames/ArtCore/Audio/_Common/S_IG_Voice_Grunt_%03d"), Index);
+		ConstructorHelpers::FObjectFinder<USoundWave> Grunt(*Path);
+		if (Grunt.Succeeded()) Grunts.Add(Grunt.Object);
+	}
 	Economy = CreateDefaultSubobject<UPlayerEconomyComponent>("Economy");
 	Interaction = CreateDefaultSubobject<UPlayerInteractionComponent>("Interaction");
 	static ConstructorHelpers::FObjectFinder<UInputAction> InteractInput(TEXT("/Game/Input/IA_Interact.IA_Interact"));
@@ -39,6 +55,9 @@ AMyCharacter::AMyCharacter()
     Camera->SetupAttachment(ArmMesh, FName("Head"));
     Camera->SetUsingAbsoluteRotation(false);
     Camera->bUsePawnControlRotation = false;
+    // 默认相机值 50 会把 SSR 限制在中档。放开到高档，实际采样质量由反射设置决定。
+    Camera->PostProcessSettings.bOverride_ScreenSpaceReflectionQuality = true;
+    Camera->PostProcessSettings.ScreenSpaceReflectionQuality = 60.f;
 
 
 
@@ -61,7 +80,28 @@ void AMyCharacter::BeginPlay()
     {
         if (auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
         {
-            Subsystem->AddMappingContext(DefaultMappingContext, 0);
+            if (DefaultMappingContext)
+            {
+                PlayerMappings = DuplicateObject<UInputMappingContext>(DefaultMappingContext, this);
+                SPauseMenu::LoadSettings(*PlayerMappings);
+                Subsystem->AddMappingContext(PlayerMappings, 0);
+#if WITH_EDITOR
+                // 仅在当前 PIE 视口把 Esc 留给游戏，其他调试快捷键仍交给编辑器。
+                if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport(); Viewport && GetWorld()->WorldType == EWorldType::PIE)
+                {
+                    EditorShortcuts = Viewport->OnGameViewportInputKey();
+                    Viewport->OnGameViewportInputKey().BindWeakLambda(this, [this](FKey Key, FModifierKeysState Mods, EInputEvent Event)
+                    {
+                        if (Key == EKeys::Escape)
+                        {
+                            if (Event == IE_Pressed) OpenPauseMenu();
+                            return true;
+                        }
+                        return EditorShortcuts.IsBound() && EditorShortcuts.Execute(Key, Mods, Event);
+                    });
+                }
+#endif
+            }
         }
     }
 
@@ -94,6 +134,21 @@ void AMyCharacter::BeginPlay()
 
 void AMyCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    RemovePauseMenu();
+#if WITH_EDITOR
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport(); Viewport && Viewport->OnGameViewportInputKey().IsBoundToObject(this))
+    {
+        Viewport->OnGameViewportInputKey() = EditorShortcuts;
+    }
+#endif
+    if (PlayerMappings)
+    {
+        if (auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetWorld()->GetFirstLocalPlayerFromController()))
+        {
+            Subsystem->RemoveMappingContext(PlayerMappings);
+        }
+    }
+
     if (BloodUI)
     {
         BloodUI->RemoveFromParent();
@@ -139,6 +194,7 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     if (!EIC) return;
 
     // 绑定输入动作
+    PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AMyCharacter::OpenPauseMenu);
     EIC->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMyCharacter::Move);
     EIC->BindAction(MoveAction, ETriggerEvent::Completed, this, &AMyCharacter::MoveCompleted);
     EIC->BindAction(LookAction, ETriggerEvent::Triggered, this, &AMyCharacter::Look);
@@ -149,6 +205,8 @@ void AMyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
     EIC->BindAction(FireAction, ETriggerEvent::Canceled, this, &AMyCharacter::StopFire);
     EIC->BindAction(ReloadAction, ETriggerEvent::Started, this, &AMyCharacter::Reload);
     EIC->BindAction(InteractAction, ETriggerEvent::Started, Interaction.Get(), &UPlayerInteractionComponent::Interact);
+    EIC->BindAction(InteractAction, ETriggerEvent::Completed, Interaction.Get(), &UPlayerInteractionComponent::StopInteraction);
+    EIC->BindAction(InteractAction, ETriggerEvent::Canceled, Interaction.Get(), &UPlayerInteractionComponent::StopInteraction);
 }
 
 //应用后坐力
@@ -169,8 +227,26 @@ void AMyCharacter::ApplyRecoil(float PitchRecoil, float YawRecoil)
     }
 }
 
+void AMyCharacter::ClosePauseMenu()
+{
+    if (!PauseMenu) return;
+    RemovePauseMenu();
+    if (APlayerController* PC = Cast<APlayerController>(Controller))
+    {
+        // 重新注册时忽略仍按住的按键，直到玩家松开。
+        auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
+        FModifyContextOptions Options;
+        Options.bForceImmediately = true;
+        Input->AddMappingContext(PlayerMappings, 0, Options);
+        PC->SetShowMouseCursor(false);
+        PC->SetInputMode(FInputModeGameOnly());
+        UGameplayStatics::SetGamePaused(this, false);
+    }
+}
+
 void AMyCharacter::Die()
 {
+    ClosePauseMenu();
     bIsDead = true;
 
     if (BloodUI)
@@ -197,6 +273,18 @@ void AMyCharacter::Die()
     }
 
 	PlayDeathEffect();
+}
+
+FKey AMyCharacter::GetInteractionKey() const
+{
+    if (PlayerMappings)
+    {
+        for (const auto& Mapping : PlayerMappings->GetMappings())
+        {
+            if (Mapping.Action == InteractAction) return Mapping.Key;
+        }
+    }
+    return EKeys::E;
 }
 
 float AMyCharacter::GetMaxHealthUpgradeAmount() const
@@ -276,12 +364,44 @@ void AMyCharacter::MoveCompleted(const FInputActionValue& Value)
     bIsRunning = false;
 }
 
+void AMyCharacter::OpenPauseMenu()
+{
+    APlayerController* PC = Cast<APlayerController>(Controller);
+    UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+    if (bIsDead || PauseMenu || !PC || !Viewport || !PlayerMappings || UGameplayStatics::IsGamePaused(this)) return;
+    if (!UGameplayStatics::SetGamePaused(this, true)) return;
+
+    if (bIsFiring) StopFire(FInputActionValue());
+    Interaction->StopInteraction();
+    MoveCompleted(FInputActionValue());
+    // 菜单期间卸下玩法映射，避免改键时触发开火或交互。
+    auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
+    Input->RemoveMappingContext(PlayerMappings);
+    PC->FlushPressedKeys();
+    PauseMenu = SNew(SPauseMenu, PC, DefaultMappingContext.Get(), PlayerMappings.Get())
+        .OnResume(FSimpleDelegate::CreateUObject(this, &AMyCharacter::ClosePauseMenu));
+    Viewport->AddViewportWidgetContent(PauseMenu.ToSharedRef(), 100);
+    PC->SetShowMouseCursor(true);
+    PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(PauseMenu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
 //换弹
 void AMyCharacter::Reload()
 {
 	bIsAiming = false;
 
     CurrentWeapon->WeaponReload();
+}
+
+void AMyCharacter::RemovePauseMenu()
+{
+    if (!PauseMenu) return;
+    PauseMenu->CancelPreview();
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+    {
+        Viewport->RemoveViewportWidgetContent(PauseMenu.ToSharedRef());
+    }
+    PauseMenu.Reset();
 }
 
 // 按停火时的可见角度算出可回正的俯仰量，并把水平偏移并入控制器。
@@ -391,6 +511,10 @@ float AMyCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	
 
 	CurrentHealth -= ActualDamage;
+	if (ActualDamage > 0.f && !Grunts.IsEmpty())
+	{
+		UGameplayStatics::PlaySound2D(this, Grunts[FMath::RandHelper(Grunts.Num())], .8f, 1.f, 0.f, GruntConcurrency, this);
+	}
 
     if (CurrentHealth <= 0)
     {

@@ -14,6 +14,7 @@ class TESTING_CPP_FPS_DEMO_API UPlayerInteractionComponent : public UActorCompon
 public:
 	UPlayerInteractionComponent();
 	void Interact();
+	void StopInteraction();
 
 protected:
 	virtual void BeginPlay() override;
@@ -24,6 +25,9 @@ private:
 	AActor* FindTarget(const AMyCharacter& Player) const;
 	void RemovePrompt();
 	void UpdatePrompt(const AMyCharacter& Player, const AActor* Target);
+
+	TWeakObjectPtr<AActor> HeldTarget;
+	double HoldStartedAt = 0.0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInteractionPromptWidget> PromptHUD;
